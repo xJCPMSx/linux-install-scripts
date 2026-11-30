@@ -54,6 +54,16 @@ NC='\033[0m' # No Color
 # Variável global para .bashrc (evita SC2034)
 BASHRC="${HOME}/.bashrc"
 
+# Remove de /etc/sysctl.conf as linhas que versões antigas deste script
+# acrescentavam repetidamente com 'tee -a'. Agora usamos /etc/sysctl.d/.
+clean_legacy_sysctl() {
+    [ -f /etc/sysctl.conf ] || return 0
+    if grep -qE '^vm\.(swappiness|vfs_cache_pressure|dirty_ratio|dirty_background_ratio)=' /etc/sysctl.conf; then
+        sudo cp /etc/sysctl.conf "/etc/sysctl.conf.bak-$(date +%F)"
+        sudo sed -i -E '/^vm\.(swappiness|vfs_cache_pressure|dirty_ratio|dirty_background_ratio)=(10|50|15|5)$/d' /etc/sysctl.conf
+    fi
+}
+
 # Função para adicionar variáveis ao .bashrc sem duplicação (evita SC2129)
 add_to_bashrc() {
     local line="$1"
@@ -153,11 +163,42 @@ optimize_system() {
     if [ "${OPTIMIZE_SWAP:-true}" = "true" ]; then
         echo "   Otimizando configurações de swap..."
         
-        # Otimizar swappiness
-        echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf
-        echo 'vm.vfs_cache_pressure=50' | sudo tee -a /etc/sysctl.conf
-        
-        echo "✓ Swap otimizado"
+        # Remove linhas antigas que versões anteriores deste script acumulavam
+        # em /etc/sysctl.conf com 'tee -a' (aplicado por último, anulava o resto)
+        clean_legacy_sysctl
+
+        if [ "${ENABLE_ZRAM:-true}" = "true" ]; then
+            # Swap comprimido na RAM (zstd, metade da RAM, prioridade acima do disco)
+            sudo apt-get install -y systemd-zram-generator || echo "⚠️  Falha ao instalar systemd-zram-generator"
+            sudo tee /etc/systemd/zram-generator.conf >/dev/null <<'EOF'
+[zram0]
+zram-size = ram / 2
+compression-algorithm = zstd
+swap-priority = 100
+fs-type = swap
+EOF
+            sudo systemctl daemon-reload
+            sudo systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
+            SWAPPINESS=180   # com zram, swap é barato: usar bastante
+        else
+            SWAPPINESS=10    # só swap em disco: evitar
+        fi
+
+        # Arquivo próprio em sysctl.d (sobrescrito a cada execução = idempotente)
+        sudo tee /etc/sysctl.d/90-linux-install-scripts-swap.conf >/dev/null <<EOF
+vm.swappiness = ${SWAPPINESS}
+vm.vfs_cache_pressure = 50
+EOF
+        if [ "${ENABLE_ZRAM:-true}" = "true" ]; then
+            sudo tee -a /etc/sysctl.d/90-linux-install-scripts-swap.conf >/dev/null <<'EOF'
+vm.page-cluster = 0
+vm.watermark_boost_factor = 0
+vm.watermark_scale_factor = 125
+EOF
+        fi
+        sudo sysctl --system >/dev/null
+
+        echo "✓ Swap otimizado (zram: ${ENABLE_ZRAM:-true}, swappiness: ${SWAPPINESS})"
     fi
     
     if [ "${DISABLE_UNNECESSARY_SERVICES:-true}" = "true" ]; then
@@ -317,9 +358,13 @@ optimize_gaming() {
             echo "   Otimizando memória para jogos..."
             
             # Configurar memória para jogos
-            echo 'vm.dirty_ratio=15' | sudo tee -a /etc/sysctl.conf
-            echo 'vm.dirty_background_ratio=5' | sudo tee -a /etc/sysctl.conf
-            echo 'vm.vfs_cache_pressure=50' | sudo tee -a /etc/sysctl.conf
+            clean_legacy_sysctl
+            sudo tee /etc/sysctl.d/91-linux-install-scripts-gaming.conf >/dev/null <<'EOF'
+vm.dirty_ratio = 15
+vm.dirty_background_ratio = 5
+vm.vfs_cache_pressure = 50
+EOF
+            sudo sysctl --system >/dev/null
             
             echo "✓ Memória otimizada para jogos"
         fi
