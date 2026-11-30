@@ -5,6 +5,21 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+- **Swap zram** (`ENABLE_ZRAM=true`, depende de `OPTIMIZE_SWAP`): instala `zram-generator`
+  (openSUSE) / `systemd-zram-generator` (Debian), cria `zram0` com metade da RAM em zstd,
+  prioridade 100, e aplica `swappiness=180`, `page-cluster=0` e ajustes de watermark.
+  Com `ENABLE_ZRAM=false`, mantém `swappiness=10`.
+
+### Corrigido
+- **`/etc/sysctl.conf` acumulava linhas duplicadas** a cada execução (`tee -a`). Como esse
+  arquivo é aplicado por último, o `swappiness=10` anulava qualquer outra configuração.
+  As otimizações agora vão para `/etc/sysctl.d/90-linux-install-scripts-swap.conf` e
+  `91-linux-install-scripts-gaming.conf` (sobrescritos, idempotentes), e a nova função
+  `clean_legacy_sysctl` remove as duplicatas antigas (com backup em `/etc/sysctl.conf.bak-DATA`).
+
 ## [1.1.0] - 2026-04-14
 
 ### Adicionado

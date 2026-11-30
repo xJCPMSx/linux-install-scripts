@@ -283,6 +283,7 @@ CONFIGURE_KDE_THEME=true         # Configura tema Breeze
 # Otimizações do Sistema
 ENABLE_TRIM=true                 # Habilita TRIM para SSDs
 OPTIMIZE_SWAP=true              # Otimiza configurações de swap
+ENABLE_ZRAM=true                # Swap zram comprimido na RAM (requer OPTIMIZE_SWAP)
 DISABLE_UNNECESSARY_SERVICES=true # Desabilita serviços desnecessários
 OPTIMIZE_BOOT_TIME=true         # Otimiza tempo de boot
 
