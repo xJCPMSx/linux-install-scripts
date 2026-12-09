@@ -83,10 +83,15 @@ fix_npm_prefix() {
 
 # Função para carregar configurações do config.conf
 load_config() {
-    local config_file="config/config.conf"
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local config_file="$script_dir/../config/config.conf"
+    if [ ! -f "$config_file" ] && [ -f "config/config.conf" ]; then
+        config_file="config/config.conf"
+    fi
     if [ -f "$config_file" ]; then
         # shellcheck source=/dev/null
-        source "$config_file" 2>/dev/null || true
+        source <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$config_file") 2>/dev/null || true
         echo "✓ Configurações carregadas de $config_file"
     else
         echo "⚠️  Arquivo de configuração não encontrado: $config_file"
@@ -215,9 +220,15 @@ EOF
     if [ "${OPTIMIZE_BOOT_TIME:-true}" = "true" ]; then
         echo "   Otimizando tempo de boot..."
         
-        # Otimizar boot
-        echo 'GRUB_TIMEOUT=3' | sudo tee -a /etc/default/grub
-        sudo update-grub 2>/dev/null || true
+        # Otimizar boot (idempotente)
+        if [ -f /etc/default/grub ]; then
+            if grep -q '^GRUB_TIMEOUT=' /etc/default/grub; then
+                sudo sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=3/' /etc/default/grub
+            else
+                echo 'GRUB_TIMEOUT=3' | sudo tee -a /etc/default/grub > /dev/null
+            fi
+            sudo update-grub 2>/dev/null || true
+        fi
         
         echo "✓ Boot otimizado"
     fi
@@ -571,39 +582,45 @@ fi
 check_success "dependencias essenciais"
 
 # Instalar Node.js e npm
-echo "Instalando Node.js e npm..."
-if ! command -v node &> /dev/null; then
-    curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
-    apt_install nodejs
+if [ "${INSTALL_NODEJS:-true}" = "true" ]; then
+    echo "Instalando Node.js e npm..."
+    if ! command -v node &> /dev/null; then
+        curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
+        apt_install nodejs
+    fi
+    check_success "Node.js e npm"
 fi
-check_success "Node.js e npm"
 
 # Instalar compiladores e ferramentas de desenvolvimento
-if ! command -v gcc &> /dev/null || ! command -v git &> /dev/null; then
-    echo "Instalando compiladores e ferramentas de desenvolvimento..."
-    apt_install build-essential gcc g++ make cmake ninja-build git
-else
-    echo "✓ Compiladores e git ja instalados"
+if [ "${INSTALL_COMPILERS:-true}" = "true" ]; then
+    if ! command -v gcc &> /dev/null || ! command -v git &> /dev/null; then
+        echo "Instalando compiladores e ferramentas de desenvolvimento..."
+        apt_install build-essential gcc g++ make cmake ninja-build git
+    else
+        echo "✓ Compiladores e git ja instalados"
+    fi
+    check_success "compiladores"
 fi
-check_success "compiladores"
 
 # Instalar dependências de desenvolvimento
-if ! dpkg -l libglib2.0-dev &>/dev/null; then
-    echo "Instalando dependências de desenvolvimento..."
-    apt_install libglib2.0-dev libcairo2-dev libssl-dev gtk-doc-tools
+if [ "${INSTALL_DEVELOPMENT_DEPS:-true}" = "true" ]; then
+    if ! dpkg -l libglib2.0-dev &>/dev/null; then
+        echo "Instalando dependências de desenvolvimento..."
+        apt_install libglib2.0-dev libcairo2-dev libssl-dev gtk-doc-tools
 
-    echo "   Instalando libgusb-dev..."
-    apt_install libgusb-dev || echo "⚠️  libgusb-dev nao encontrado, continuando..."
+        echo "   Instalando libgusb-dev..."
+        apt_install libgusb-dev || echo "⚠️  libgusb-dev nao encontrado, continuando..."
 
-    echo "   Instalando libgirepository1.0-dev..."
-    apt_install libgirepository1.0-dev || echo "⚠️  libgirepository1.0-dev nao encontrado, continuando..."
+        echo "   Instalando libgirepository1.0-dev..."
+        apt_install libgirepository1.0-dev || echo "⚠️  libgirepository1.0-dev nao encontrado, continuando..."
 
-    echo "   Instalando libgudev-1.0-dev..."
-    apt_install libgudev-1.0-dev || apt_install libudev-dev || echo "⚠️  libgudev nao encontrado, continuando..."
-else
-    echo "✓ Dependencias de desenvolvimento ja instaladas"
+        echo "   Instalando libgudev-1.0-dev..."
+        apt_install libgudev-1.0-dev || apt_install libudev-dev || echo "⚠️  libgudev nao encontrado, continuando..."
+    else
+        echo "✓ Dependencias de desenvolvimento ja instaladas"
+    fi
+    check_success "dependencias de desenvolvimento"
 fi
-check_success "dependencias de desenvolvimento"
 
 # Instalar ferramentas adicionais úteis
 if ! command -v htop &> /dev/null; then
@@ -649,6 +666,7 @@ else
 fi
 
 # Instalar Docker e Docker Compose
+if [ "${INSTALL_DOCKER:-true}" = "true" ]; then
 echo "Instalando Docker e Docker Compose..."
 if ! command -v docker &> /dev/null; then
     # Remover versões antigas
@@ -701,8 +719,10 @@ else
     echo "✓ Docker Compose disponível"
 fi
 check_success "Docker e Docker Compose"
+fi
 
 # Instalar yt-dlp (sucessor do youtube-dl)
+if [ "${INSTALL_YTDLP:-true}" = "true" ]; then
 echo "Instalando yt-dlp..."
 if ! command -v yt-dlp &> /dev/null; then
     # Tentar instalar via pip primeiro (mais atualizado)
@@ -721,8 +741,10 @@ else
     echo "✓ yt-dlp já está instalado"
 fi
 check_success "yt-dlp"
+fi
 
 # Instalar Flatpak primeiro
+if [ "${INSTALL_FLATPAK:-true}" = "true" ]; then
 echo "Instalando Flatpak..."
 if ! command -v flatpak &> /dev/null; then
     apt_install flatpak
@@ -738,8 +760,10 @@ else
     echo "✓ Repositório Flathub já configurado"
 fi
 check_success "Flatpak"
+fi
 
 # Instalar Snap
+if [ "${INSTALL_SNAP:-true}" = "true" ]; then
 echo "Instalando Snap..."
 if ! command -v snap &> /dev/null; then
     apt_install snapd
@@ -748,11 +772,13 @@ else
     echo "✓ Snap já está instalado"
 fi
 check_success "Snap"
+fi
 
 # Configurar repositórios adicionais
 echo "Configurando repositórios adicionais..."
 
 # VSCode - Instalar via Flatpak para evitar conflitos
+if [ "${INSTALL_VSCODE:-true}" = "true" ]; then
 echo "Configurando VSCode via Flatpak..."
 if sudo flatpak list | grep -q "com.visualstudio.code"; then
     echo "✓ VSCode já está instalado via Flatpak"
@@ -761,8 +787,10 @@ else
     sudo flatpak install --system -y flathub com.visualstudio.code
     check_success "VSCode (via Flatpak)"
 fi
+fi
 
 # Adicionar repositório do Google Chrome
+if [ "${INSTALL_CHROME:-true}" = "true" ]; then
 echo "Configurando repositório do Google Chrome..."
 if [ ! -f "/etc/apt/trusted.gpg.d/google.gpg" ]; then
     # Verificar se gpg está disponível
@@ -784,6 +812,7 @@ if [ ! -f "/etc/apt/trusted.gpg.d/google.gpg" ]; then
     fi
 else
     echo "✓ Repositório Google Chrome já existe"
+fi
 fi
 
 # Atualizar lista de pacotes
@@ -811,6 +840,7 @@ apt_update || {
 echo "Instalando programas principais..."
 
 # AnyDesk
+if [ "${INSTALL_ANYDESK:-true}" = "true" ]; then
 echo "Instalando AnyDesk..."
 if command -v anydesk &> /dev/null; then
     echo "✓ AnyDesk já está instalado"
@@ -827,8 +857,10 @@ else
         echo "   Tente instalar manualmente de: https://anydesk.com/"
     fi
 fi
+fi
 
 # Spotify via Flatpak
+if [ "${INSTALL_SPOTIFY:-true}" = "true" ]; then
 echo "Instalando Spotify via Flatpak..."
 # Verificar se Spotify já está instalado (múltiplas formas)
 spotify_installed=false
@@ -867,10 +899,12 @@ if [ "$spotify_installed" = false ]; then
         echo "✗ Erro ao instalar Spotify via Flatpak"
     fi
 fi
+fi
 
 # VSCode já foi instalado via Flatpak na seção anterior
 
 # Cursor (Editor com IA)
+if [ "${INSTALL_CURSOR:-true}" = "true" ]; then
 echo "Instalando Cursor..."
 cursor_found=false
 
@@ -962,8 +996,10 @@ if [ "$cursor_found" = false ]; then
         echo "   Baixe manualmente de: https://cursor.sh/"
     fi
 fi
+fi
 
 # Google Chrome
+if [ "${INSTALL_CHROME:-true}" = "true" ]; then
 echo "Instalando Google Chrome..."
 chrome_installed=false
 
@@ -990,8 +1026,10 @@ if [ "$chrome_installed" = false ]; then
     apt_install google-chrome-stable
     check_success "Google Chrome"
 fi
+fi
 
 # Brave Browser
+if [ "${INSTALL_BRAVE:-true}" = "true" ]; then
 echo "Instalando Brave Browser..."
 brave_installed=false
 
@@ -1035,8 +1073,10 @@ if [ "$brave_installed" = false ]; then
         check_success "Brave Browser"
     fi
 fi
+fi
 
 # Firefox
+if [ "${INSTALL_FIREFOX:-true}" = "true" ]; then
 echo "Instalando Firefox..."
 firefox_installed=false
 
@@ -1063,8 +1103,10 @@ if [ "$firefox_installed" = false ]; then
     apt_install firefox
     check_success "Firefox"
 fi
+fi
 
 # Java (OpenJDK)
+if [ "${INSTALL_JAVA:-true}" = "true" ]; then
 echo "Instalando Java (OpenJDK)..."
 java_installed=false
 
@@ -1101,8 +1143,10 @@ if [ "$java_installed" = false ]; then
         fi
     fi
 fi
+fi
 
 # Node.js
+if [ "${INSTALL_NODEJS:-true}" = "true" ]; then
 echo "Instalando Node.js..."
 nodejs_installed=false
 
@@ -1135,6 +1179,7 @@ if [ "$nodejs_installed" = false ]; then
     curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
     apt_install nodejs
     check_success "Node.js"
+fi
 fi
 
 # ============================================
@@ -1231,6 +1276,7 @@ echo ""
 echo "✓ Ferramentas de IA instaladas com sucesso!"
 
 # Osu! (Jogo de ritmo)
+if [ "${INSTALL_OSU:-true}" = "true" ]; then
 echo "Instalando Osu!..."
 USER_HOME=$(eval echo ~"$SUDO_USER" 2>/dev/null || echo "$HOME")
 if ! sudo flatpak list | grep -q "com.github.ppy.osu" && [ ! -f "$USER_HOME/Applications/osu.AppImage" ]; then
@@ -1256,8 +1302,10 @@ if ! sudo flatpak list | grep -q "com.github.ppy.osu" && [ ! -f "$USER_HOME/Appl
 else
     echo "✓ Osu! já está instalado"
 fi
+fi
 
 # Steam (Plataforma de Jogos)
+if [ "${INSTALL_STEAM:-true}" = "true" ]; then
 echo ""
 echo "Instalando Steam..."
 steam_installed=false
@@ -1296,8 +1344,10 @@ if [ "$steam_installed" = false ]; then
     fi
 fi
 check_success "Steam"
+fi
 
 # Lutris (Gerenciador de Jogos)
+if [ "${INSTALL_LUTRIS:-true}" = "true" ]; then
 echo ""
 echo "Instalando Lutris..."
 lutris_installed=false
@@ -1335,8 +1385,10 @@ if [ "$lutris_installed" = false ]; then
     fi
 fi
 check_success "Lutris"
+fi
 
 # Heroic Games Launcher (Epic Games & GOG)
+if [ "${INSTALL_HEROIC:-true}" = "true" ]; then
 echo ""
 echo "Instalando Heroic Games Launcher..."
 if command -v heroic &> /dev/null || flatpak list --user 2>/dev/null | grep -q "com.heroicgameslauncher.hgl"; then
@@ -1354,8 +1406,10 @@ else
     fi
 fi
 check_success "Heroic Games Launcher"
+fi
 
 # FreeRDP (Dependência do WinBoat)
+if [ "${INSTALL_WINBOAT:-true}" = "true" ]; then
 echo ""
 echo "Instalando FreeRDP (dependência do WinBoat)..."
 if command -v xfreerdp &> /dev/null; then
@@ -1458,8 +1512,10 @@ EOF
         echo "   Visite https://www.winboat.app/ para mais informações"
     fi
 fi
+fi
 
 # Driver Oficial da Huion Tablet
+if [ "${INSTALL_HUION_DRIVER:-true}" = "true" ]; then
 echo ""
 echo "Instalando Driver Oficial da Huion..."
 if ! command -v huiontablet &> /dev/null && ! [ -f "/usr/lib/huiontablet/huiontablet" ]; then
@@ -1560,6 +1616,7 @@ else
     echo "✓ Driver Oficial da Huion já está instalado"
 fi
 check_success "Driver Oficial da Huion"
+fi
 
 # Função de desinstalação do Driver da Huion (se necessário)
 uninstall_huion_driver() {
@@ -1605,6 +1662,7 @@ echo "Nota: Driver Oficial da Huion instalado para melhor compatibilidade com ta
 echo "   Para jogos como osu!, configure Raw Input: OFF nas configurações do jogo"
 
 # WireGuard VPN
+if [ "${INSTALL_WIREGUARD:-true}" = "true" ]; then
 echo ""
 echo "Instalando WireGuard..."
 if command -v wg &> /dev/null || command -v wg-quick &> /dev/null; then
@@ -1621,10 +1679,12 @@ else
     fi
 fi
 check_success "WireGuard"
+fi
 
 # ====================================
 # FERRAMENTAS DE SEGURANÇA (KALI LINUX)
 # ====================================
+if [ "${INSTALL_SECURITY_TOOLS:-true}" = "true" ]; then
 echo ""
 echo "=========================================="
 echo "🔒 Instalando Ferramentas de Segurança"
@@ -1632,6 +1692,7 @@ echo "=========================================="
 echo ""
 
 # Nmap (Scanner de Rede)
+if [ "${INSTALL_NMAP:-true}" = "true" ]; then
 echo "Instalando Nmap..."
 if command -v nmap &> /dev/null; then
     echo "✓ Nmap já está instalado"
@@ -1639,8 +1700,10 @@ else
     apt_install nmap
     check_success "Nmap"
 fi
+fi
 
 # Wireshark (Análise de Pacotes)
+if [ "${INSTALL_WIRESHARK:-true}" = "true" ]; then
 echo "Instalando Wireshark..."
 if command -v wireshark &> /dev/null; then
     echo "✓ Wireshark já está instalado"
@@ -1651,17 +1714,21 @@ else
     echo "⚠️  IMPORTANTE: Faça logout e login novamente para usar Wireshark sem sudo"
     check_success "Wireshark"
 fi
+fi
 
 # John the Ripper (Quebra de Senhas)
+if [ "${INSTALL_JOHN:-true}" = "true" ]; then
 echo "Instalando John the Ripper..."
-if command -v john &> /dev/null; then
+if command -v john &> /dev/null || [ -x /usr/sbin/john ]; then
     echo "✓ John the Ripper já está instalado"
 else
     apt_install john
     check_success "John the Ripper"
 fi
+fi
 
 # Hydra (Brute Force)
+if [ "${INSTALL_HYDRA:-true}" = "true" ]; then
 echo "Instalando Hydra..."
 if command -v hydra &> /dev/null; then
     echo "✓ Hydra já está instalado"
@@ -1669,8 +1736,10 @@ else
     apt_install hydra
     check_success "Hydra"
 fi
+fi
 
 # Aircrack-ng (Segurança WiFi)
+if [ "${INSTALL_AIRCRACK:-true}" = "true" ]; then
 echo "Instalando Aircrack-ng..."
 if command -v aircrack-ng &> /dev/null; then
     echo "✓ Aircrack-ng já está instalado"
@@ -1678,8 +1747,10 @@ else
     apt_install aircrack-ng
     check_success "Aircrack-ng"
 fi
+fi
 
 # SQLMap (SQL Injection)
+if [ "${INSTALL_SQLMAP:-true}" = "true" ]; then
 echo "Instalando SQLMap..."
 if command -v sqlmap &> /dev/null; then
     echo "✓ SQLMap já está instalado"
@@ -1693,8 +1764,10 @@ else
     echo "✓ SQLMap instalado via pipx"
     check_success "SQLMap"
 fi
+fi
 
 # Nikto (Scanner Web)
+if [ "${INSTALL_NIKTO:-true}" = "true" ]; then
 echo "Instalando Nikto..."
 if command -v nikto &> /dev/null || [ -f "$HOME/.local/bin/nikto" ]; then
     echo "✓ Nikto já está instalado"
@@ -1740,8 +1813,10 @@ else
         check_success "Nikto"
     fi
 fi
+fi
 
 # Hashcat (Quebra de Hash)
+if [ "${INSTALL_HASHCAT:-true}" = "true" ]; then
 echo "Instalando Hashcat..."
 if command -v hashcat &> /dev/null; then
     echo "✓ Hashcat já está instalado"
@@ -1749,8 +1824,10 @@ else
     apt_install hashcat
     check_success "Hashcat"
 fi
+fi
 
 # Gobuster (Directory/DNS Bruteforce)
+if [ "${INSTALL_GOBUSTER:-true}" = "true" ]; then
 echo "Instalando Gobuster..."
 if command -v gobuster &> /dev/null; then
     echo "✓ Gobuster já está instalado"
@@ -1764,8 +1841,14 @@ else
     echo "   Executável: ~/go/bin/gobuster"
     check_success "Gobuster"
 fi
+if [ -x "$HOME/go/bin/gobuster" ]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$HOME/go/bin/gobuster" "$HOME/.local/bin/gobuster"
+fi
+fi
 
 # ffuf (Fuzzing Web)
+if [ "${INSTALL_FFUF:-true}" = "true" ]; then
 echo "Instalando ffuf..."
 if command -v ffuf &> /dev/null; then
     echo "✓ ffuf já está instalado"
@@ -1779,23 +1862,35 @@ else
     echo "   Executável: ~/go/bin/ffuf"
     check_success "ffuf"
 fi
+if [ -x "$HOME/go/bin/ffuf" ]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$HOME/go/bin/ffuf" "$HOME/.local/bin/ffuf"
+fi
+fi
 
 echo ""
 echo "✓ Ferramentas de Segurança instaladas com sucesso!"
+fi
 
 # ====================================
 # FERRAMENTAS DE OSINT
 # ====================================
+if [ "${INSTALL_OSINT_TOOLS:-true}" = "true" ]; then
 echo ""
 echo "=========================================="
 echo "🔍 Instalando Ferramentas de OSINT"
 echo "=========================================="
 echo ""
 
-# Criar diretório para ferramentas OSINT
-mkdir -p "$HOME/osint-tools"
+# Criar diretórios para ferramentas OSINT e binários globais do usuário
+mkdir -p "$HOME/osint-tools" "$HOME/.local/bin"
+if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+    export PATH="$HOME/.local/bin:$PATH"
+    add_to_bashrc "export PATH=\"$HOME/.local/bin:\$PATH\""
+fi
 
 # Sherlock (Busca de Username)
+if [ "${INSTALL_SHERLOCK:-true}" = "true" ]; then
 echo "Instalando Sherlock..."
 if [ -d "$HOME/osint-tools/sherlock" ]; then
     echo "✓ Sherlock já está instalado"
@@ -1808,21 +1903,23 @@ else
     source venv/bin/activate
     pip install .
     deactivate
-    cat > "$HOME/osint-tools/sherlock/sherlock-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/sherlock/sherlock.py" "$@"
-deactivate
-EOF
-    chmod +x "$HOME/osint-tools/sherlock/sherlock-run.sh"
-    echo "✓ Sherlock instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/sherlock/sherlock-run.sh <username>"
     cd - > /dev/null || true
     check_success "Sherlock"
 fi
+if [ -x "$HOME/osint-tools/sherlock/venv/bin/sherlock" ]; then
+    cat > "$HOME/osint-tools/sherlock/sherlock-run.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/sherlock" "$@"
+EOF
+    chmod +x "$HOME/osint-tools/sherlock/sherlock-run.sh"
+    ln -sf "$HOME/osint-tools/sherlock/venv/bin/sherlock" "$HOME/.local/bin/sherlock"
+    echo "   ✓ Comando global disponível: sherlock <username>"
+fi
+fi
 
 # theHarvester (Coleta de Emails)
+if [ "${INSTALL_THEHARVESTER:-true}" = "true" ]; then
 echo "Instalando theHarvester..."
 if [ -d "$HOME/osint-tools/theHarvester" ]; then
     echo "✓ theHarvester já está instalado"
@@ -1835,21 +1932,24 @@ else
     source venv/bin/activate
     pip install .
     deactivate
-    cat > "$HOME/osint-tools/theHarvester/theharvester-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/theHarvester.py" "$@"
-deactivate
-EOF
-    chmod +x "$HOME/osint-tools/theHarvester/theharvester-run.sh"
-    echo "✓ theHarvester instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/theHarvester/theharvester-run.sh"
     cd - > /dev/null || true
     check_success "theHarvester"
 fi
+if [ -x "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" ]; then
+    cat > "$HOME/osint-tools/theHarvester/theharvester-run.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/theHarvester" "$@"
+EOF
+    chmod +x "$HOME/osint-tools/theHarvester/theharvester-run.sh"
+    ln -sf "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" "$HOME/.local/bin/theHarvester"
+    ln -sf "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" "$HOME/.local/bin/theharvester"
+    echo "   ✓ Comando global disponível: theHarvester"
+fi
+fi
 
 # Recon-ng (Framework de Reconhecimento)
+if [ "${INSTALL_RECONNG:-true}" = "true" ]; then
 echo "Instalando Recon-ng..."
 if command -v recon-ng &> /dev/null || [ -d "$HOME/osint-tools/recon-ng" ]; then
     echo "✓ Recon-ng já está instalado"
@@ -1862,21 +1962,23 @@ else
     source venv/bin/activate
     pip install -r REQUIREMENTS
     deactivate
-    cat > "$HOME/osint-tools/recon-ng/recon-ng-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/recon-ng" "$@"
-deactivate
-EOF
-    chmod +x "$HOME/osint-tools/recon-ng/recon-ng-run.sh"
-    echo "✓ Recon-ng instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/recon-ng/recon-ng-run.sh"
     cd - > /dev/null || true
     check_success "Recon-ng"
 fi
+if [ -x "$HOME/osint-tools/recon-ng/venv/bin/python" ] && [ -f "$HOME/osint-tools/recon-ng/recon-ng" ]; then
+    cat > "$HOME/osint-tools/recon-ng/recon-ng-run.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/recon-ng" "$@"
+EOF
+    chmod +x "$HOME/osint-tools/recon-ng/recon-ng-run.sh"
+    ln -sf "$HOME/osint-tools/recon-ng/recon-ng-run.sh" "$HOME/.local/bin/recon-ng"
+    echo "   ✓ Comando global disponível: recon-ng"
+fi
+fi
 
 # SpiderFoot (Automação OSINT)
+if [ "${INSTALL_SPIDERFOOT:-true}" = "true" ]; then
 echo "Instalando SpiderFoot..."
 if [ -d "$HOME/osint-tools/spiderfoot" ]; then
     echo "✓ SpiderFoot já está instalado"
@@ -1912,17 +2014,7 @@ else
     echo "   Instalando dependências do SpiderFoot..."
     if pip install -r requirements.txt 2>/dev/null; then
         deactivate
-        
-        cat > "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/sf.py" "$@"
-deactivate
-EOF
-        chmod +x "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh"
         echo "✓ SpiderFoot instalado com sucesso"
-        echo "   Para usar: ~/osint-tools/spiderfoot/spiderfoot-run.sh -l 127.0.0.1:5001"
         check_success "SpiderFoot"
     else
         deactivate
@@ -1933,8 +2025,30 @@ EOF
     fi
     cd - > /dev/null || true
 fi
+if [ -x "$HOME/osint-tools/spiderfoot/venv/bin/python" ] && [ -f "$HOME/osint-tools/spiderfoot/sf.py" ]; then
+    cat > "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/sf.py" "$@"
+EOF
+    chmod +x "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh"
+    ln -sf "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" "$HOME/.local/bin/spiderfoot"
+    ln -sf "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" "$HOME/.local/bin/sf"
+    if [ -f "$HOME/osint-tools/spiderfoot/sfcli.py" ]; then
+        cat > "$HOME/osint-tools/spiderfoot/spiderfoot-cli.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/sfcli.py" "$@"
+EOF
+        chmod +x "$HOME/osint-tools/spiderfoot/spiderfoot-cli.sh"
+        ln -sf "$HOME/osint-tools/spiderfoot/spiderfoot-cli.sh" "$HOME/.local/bin/sfcli"
+    fi
+    echo "   ✓ Comandos globais disponíveis: spiderfoot / sf / sfcli"
+fi
+fi
 
 # GHunt (Google Account OSINT)
+if [ "${INSTALL_GHUNT:-true}" = "true" ]; then
 echo "Instalando GHunt..."
 if command -v ghunt &> /dev/null; then
     echo "✓ GHunt já está instalado"
@@ -1951,8 +2065,10 @@ else
     echo "   Para usar: ghunt email <email>"
     check_success "GHunt"
 fi
+fi
 
 # PhoneInfoga (Phone Number OSINT)
+if [ "${INSTALL_PHONEINFOGA:-true}" = "true" ]; then
 echo "Instalando PhoneInfoga..."
 if command -v phoneinfoga &> /dev/null || [ -f "$HOME/osint-tools/phoneinfoga/phoneinfoga" ]; then
     echo "✓ PhoneInfoga já está instalado"
@@ -1973,12 +2089,17 @@ else
     chmod +x phoneinfoga
     rm phoneinfoga.tar.gz
     echo "✓ PhoneInfoga instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/phoneinfoga/phoneinfoga"
     cd - > /dev/null || true
     check_success "PhoneInfoga"
 fi
+if [ -x "$HOME/osint-tools/phoneinfoga/phoneinfoga" ]; then
+    ln -sf "$HOME/osint-tools/phoneinfoga/phoneinfoga" "$HOME/.local/bin/phoneinfoga"
+    echo "   ✓ Comando global disponível: phoneinfoga"
+fi
+fi
 
 # Maigret (Busca de Username Avançada)
+if [ "${INSTALL_MAIGRET:-true}" = "true" ]; then
 echo "Instalando Maigret..."
 if command -v maigret &> /dev/null; then
     echo "✓ Maigret já está instalado"
@@ -1993,8 +2114,10 @@ else
     echo "   Para usar: maigret <username>"
     check_success "Maigret"
 fi
+fi
 
 # Holehe (Email OSINT)
+if [ "${INSTALL_HOLEHE:-true}" = "true" ]; then
 echo "Instalando Holehe..."
 if command -v holehe &> /dev/null; then
     echo "✓ Holehe já está instalado"
@@ -2010,12 +2133,14 @@ else
     echo "   Holehe verifica se um email está registrado em mais de 120 sites"
     check_success "Holehe"
 fi
+fi
 
 echo ""
 echo "✓ Ferramentas de OSINT instaladas com sucesso!"
 echo ""
 echo "📁 Ferramentas OSINT instaladas em: ~/osint-tools/"
 echo ""
+fi
 
 # Configurar Java
 echo "Configurando Java..."
@@ -2145,7 +2270,14 @@ git --version 2>/dev/null || echo "Git não encontrado"
 
 # Instalar extensões úteis do VSCode
 echo "Instalando extensões úteis do VSCode..."
-if command -v code &> /dev/null && [ "$EUID" -ne 0 ]; then
+VSCODE_CMD=()
+if command -v code &> /dev/null; then
+    VSCODE_CMD=(code)
+elif command -v flatpak &> /dev/null && (flatpak list --user 2>/dev/null | grep -q "com.visualstudio.code" || sudo flatpak list 2>/dev/null | grep -q "com.visualstudio.code"); then
+    VSCODE_CMD=(flatpak run com.visualstudio.code)
+fi
+
+if [ "${#VSCODE_CMD[@]}" -gt 0 ] && [ "$EUID" -ne 0 ]; then
     echo "   ⚠️  Esta operação pode demorar alguns minutos..."
     echo "   Pressione Ctrl+C para pular as extensões do VSCode"
     sleep 3
@@ -2154,19 +2286,19 @@ if command -v code &> /dev/null && [ "$EUID" -ne 0 ]; then
     # Instalar extensões com timeout para evitar travamento
     echo "   Instalando extensões com timeout de 30s cada..."
     
-    if timeout 30 code --install-extension ms-python.python 2>/dev/null; then
+    if timeout 30 "${VSCODE_CMD[@]}" --install-extension ms-python.python 2>/dev/null; then
         echo "   ✓ Python extension instalada"
     else
         echo "   ⚠️  Timeout ou erro ao instalar Python extension"
     fi
     
-    if timeout 30 code --install-extension ms-vscode.cpptools 2>/dev/null; then
+    if timeout 30 "${VSCODE_CMD[@]}" --install-extension ms-vscode.cpptools 2>/dev/null; then
         echo "   ✓ C++ extension instalada"
     else
         echo "   ⚠️  Timeout ou erro ao instalar C++ extension"
     fi
     
-    if timeout 30 code --install-extension redhat.vscode-yaml 2>/dev/null; then
+    if timeout 30 "${VSCODE_CMD[@]}" --install-extension redhat.vscode-yaml 2>/dev/null; then
         echo "   ✓ YAML extension instalada"
     else
         echo "   ⚠️  Timeout ou erro ao instalar YAML extension"

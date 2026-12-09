@@ -41,10 +41,15 @@ fix_npm_prefix() {
 
 # Função para carregar configurações do config.conf
 load_config() {
-    local config_file="config/config.conf"
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local config_file="$script_dir/../config/config.conf"
+    if [ ! -f "$config_file" ] && [ -f "config/config.conf" ]; then
+        config_file="config/config.conf"
+    fi
     if [ -f "$config_file" ]; then
         # shellcheck source=/dev/null
-        source "$config_file" 2>/dev/null || true
+        source <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$config_file") 2>/dev/null || true
         echo "✓ Configurações carregadas de $config_file"
     else
         echo "⚠️  Arquivo de configuração não encontrado: $config_file"
@@ -192,9 +197,15 @@ EOF
     if [ "${OPTIMIZE_BOOT_TIME:-true}" = "true" ]; then
         echo "   Otimizando tempo de boot..."
         
-        # Otimizar boot
-        echo 'GRUB_TIMEOUT=3' | sudo tee -a /etc/default/grub
-        sudo grub2-mkconfig -o /boot/grub2/grub.cfg 2>/dev/null || true
+        # Otimizar boot (idempotente)
+        if [ -f /etc/default/grub ]; then
+            if grep -q '^GRUB_TIMEOUT=' /etc/default/grub; then
+                sudo sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=3/' /etc/default/grub
+            else
+                echo 'GRUB_TIMEOUT=3' | sudo tee -a /etc/default/grub > /dev/null
+            fi
+            sudo grub2-mkconfig -o /boot/grub2/grub.cfg 2>/dev/null || true
+        fi
         
         echo "✓ Boot otimizado"
     fi
@@ -226,15 +237,18 @@ fix_intel_graphics() {
         local grub_file="/etc/default/grub"
         if [ -f "$grub_file" ]; then
             if ! grep -q "i915.enable_psr=0" "$grub_file"; then
-                # Usar awk para evitar problemas de aspas no sed
-                sudo awk '
+                # Usar arquivo temporário para evitar truncamento in-place
+                local tmp_grub
+                tmp_grub=$(mktemp)
+                awk '
                     /^GRUB_CMDLINE_LINUX_DEFAULT=/ {
                         if (!/i915.enable_psr=0/) {
-                            sub(/"$/, " i915.enable_psr=0", $0)
+                            sub(/"$/, " i915.enable_psr=0\"", $0)
                         }
                     }
                     { print }
-                ' "$grub_file" | sudo tee "$grub_file" > /dev/null
+                ' "$grub_file" > "$tmp_grub" && sudo cp "$tmp_grub" "$grub_file"
+                rm -f "$tmp_grub"
                 sudo update-bootloader --refresh 2>/dev/null || sudo grub2-mkconfig -o /boot/grub2/grub.cfg 2>/dev/null || true
                 echo "   ✓ Parâmetro PSR adicionado ao GRUB."
             else
@@ -275,19 +289,27 @@ optimize_gaming() {
         # Integrar otimizações de gráficos Intel
         fix_intel_graphics
 
-        # Instalar drivers Mesa e Vulkan otimizados
+        # Instalar drivers Mesa otimizados
         if [ "${INSTALL_MESA_DRIVERS:-true}" = "true" ]; then
-            echo "   Verificando drivers Mesa e Vulkan..."
+            echo "   Verificando drivers Mesa..."
             
-            # Lista de pacotes essenciais para Mesa e Vulkan
-            local packages=(
-                Mesa Mesa-dri Mesa-libGL1 Mesa-libEGL1 libGLU1 
-                vulkan-tools vulkan-validationlayers libvulkan1
+            local mesa_packages=(
+                Mesa Mesa-dri Mesa-libGL1 Mesa-libEGL1 libGLU1
             )
             
-            echo "   Instalando drivers e ferramentas gráficas..."
-            $ZYPPER_IN "${packages[@]}"
-            echo "✓ Drivers gráficos e Vulkan instalados"
+            echo "   Instalando drivers Mesa..."
+            $ZYPPER_IN "${mesa_packages[@]}"
+            echo "✓ Drivers Mesa instalados"
+        fi
+
+        # Habilitar Vulkan
+        if [ "${ENABLE_VULKAN:-true}" = "true" ]; then
+            echo "   Verificando Vulkan..."
+            local vulkan_packages=(
+                vulkan-tools vulkan-validationlayers libvulkan1
+            )
+            $ZYPPER_IN "${vulkan_packages[@]}"
+            echo "✓ Vulkan instalado"
         fi
         
         # Configurar performance do Mesa
@@ -349,13 +371,6 @@ optimize_gaming() {
             add_to_bashrc "export LUTRIS_ENABLE_RUNTIME=0"
             
             echo "✓ Lutris configurado"
-        fi
-        
-        # Habilitar GameMode
-        if [ "${ENABLE_GAMEMODE:-true}" = "true" ]; then
-            echo "   Habilitando GameMode..."
-            $ZYPPER_IN gamemode libgamemode0
-            echo "✓ GameMode instalado e habilitado"
         fi
         
         # Configurar DXVK
@@ -514,6 +529,7 @@ echo "Repositórios já atualizados"
 check_success "repositórios"
 
 # Instalar compiladores e ferramentas (do setup-libfprint.sh)
+if [ "${INSTALL_COMPILERS:-true}" = "true" ]; then
 echo ""
 echo "Instalando compiladores e ferramentas essenciais..."
 # Verificar se já estão instalados
@@ -523,8 +539,10 @@ else
     $ZYPPER_IN gcc gcc-c++ cmake ninja git meson
     check_success "compiladores e ferramentas"
 fi
+fi
 
 # Instalar dependências de desenvolvimento (do setup-libfprint.sh)
+if [ "${INSTALL_DEVELOPMENT_DEPS:-true}" = "true" ]; then
 echo ""
 echo "Instalando dependências de desenvolvimento..."
 $ZYPPER_IN \
@@ -536,12 +554,14 @@ $ZYPPER_IN \
   libgudev-1_0-devel \
   gtk-doc
 check_success "dependências de desenvolvimento"
+fi
 
 # Adicionar repositórios necessários
 echo ""
 echo "Adicionando repositórios adicionais..."
 
 # Repositório para VSCode
+if [ "${INSTALL_VSCODE:-true}" = "true" ]; then
 echo "Adicionando repositório VSCode..."
 if ! zypper repos | grep -q "vscode"; then
     sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc
@@ -550,8 +570,10 @@ if ! zypper repos | grep -q "vscode"; then
 else
     echo "✓ Repositório VSCode já existe"
 fi
+fi
 
 # Repositório para Google Chrome
+if [ "${INSTALL_CHROME:-true}" = "true" ]; then
 echo "Adicionando repositório Google Chrome..."
 if ! zypper repos | grep -q "google-chrome"; then
     sudo rpm --import https://dl.google.com/linux/linux_signing_key.pub
@@ -564,9 +586,11 @@ else
         sudo rpm --import https://dl.google.com/linux/linux_signing_key.pub
     fi
 fi
+fi
 
 # Repositório para Spotify (usando Flatpak como alternativa mais confiável)
-echo "Configurando Spotify via Flatpak..."
+if [ "${INSTALL_FLATPAK:-true}" = "true" ]; then
+echo "Configurando Flatpak / Flathub..."
 if ! command -v flatpak &> /dev/null; then
     $ZYPPER_IN flatpak
     echo "✓ Flatpak instalado"
@@ -580,13 +604,22 @@ if ! flatpak remote-list | grep -q "flathub"; then
 else
     echo "✓ Repositório Flathub já existe"
 fi
+fi
 
 # Instalar Snap
+if [ "${INSTALL_SNAP:-true}" = "true" ]; then
 echo "Instalando Snap..."
 if ! command -v snap &> /dev/null; then
     echo "   Adicionando repositório Snappy..."
-    $ZYPPER_ADDREPO --refresh https://download.opensuse.org/repositories/system:/snappy/openSUSE_Tumbleweed snappy
-    $ZYPPER_REFRESH
+    # shellcheck source=/dev/null
+    source /etc/os-release
+    if [ "${ID:-}" = "opensuse-leap" ] && [ -n "${VERSION_ID:-}" ]; then
+        SNAPPY_REPO_URL="https://download.opensuse.org/repositories/system:/snappy/openSUSE_Leap_${VERSION_ID}"
+    else
+        SNAPPY_REPO_URL="https://download.opensuse.org/repositories/system:/snappy/openSUSE_Tumbleweed"
+    fi
+    $ZYPPER_ADDREPO --refresh "$SNAPPY_REPO_URL" snappy || true
+    $ZYPPER_REFRESH || true
     
     echo "   Instalando snapd..."
     $ZYPPER_IN snapd
@@ -600,6 +633,7 @@ else
     echo "✓ Snap já está instalado"
 fi
 check_success "Snap"
+fi
 
 # Atualizar repositórios após adicionar novos
 $ZYPPER_REFRESH
@@ -609,6 +643,7 @@ echo ""
 echo "Instalando programas principais..."
 
 # AnyDesk (verificar disponibilidade)
+if [ "${INSTALL_ANYDESK:-true}" = "true" ]; then
 echo "Instalando AnyDesk..."
 if command -v anydesk &> /dev/null; then
     echo "✓ AnyDesk já está instalado"
@@ -625,8 +660,10 @@ else
         echo "   Você pode instalar manualmente de: https://anydesk.com/"
     fi
 fi
+fi
 
 # Spotify (via Flatpak)
+if [ "${INSTALL_SPOTIFY:-true}" = "true" ]; then
 echo "Instalando Spotify via Flatpak..."
 # Verificar se Spotify já está instalado (múltiplas formas)
 spotify_installed=false
@@ -665,8 +702,10 @@ if [ "$spotify_installed" = false ]; then
         echo "✗ Erro ao instalar Spotify via Flatpak"
     fi
 fi
+fi
 
 # VSCode
+if [ "${INSTALL_VSCODE:-true}" = "true" ]; then
 echo "Instalando VSCode..."
 if command -v code &> /dev/null; then
     echo "✓ VSCode já está instalado"
@@ -674,8 +713,10 @@ else
     $ZYPPER_IN code
     check_success "VSCode"
 fi
+fi
 
 # Cursor (Editor com IA)
+if [ "${INSTALL_CURSOR:-true}" = "true" ]; then
 echo "Instalando Cursor..."
 cursor_found=false
 
@@ -755,8 +796,10 @@ if [ "$cursor_found" = false ]; then
         echo "   Você pode baixar manualmente de: https://cursor.sh/"
     fi
 fi
+fi
 
 # Google Chrome
+if [ "${INSTALL_CHROME:-true}" = "true" ]; then
 echo "Instalando Google Chrome..."
 chrome_installed=false
 
@@ -794,8 +837,10 @@ if [ "$chrome_installed" = false ]; then
         fi
     fi
 fi
+fi
 
 # Brave Browser
+if [ "${INSTALL_BRAVE:-true}" = "true" ]; then
 echo "Instalando Brave Browser..."
 brave_installed=false
 
@@ -843,8 +888,10 @@ if [ "$brave_installed" = false ]; then
         fi
     fi
 fi
+fi
 
 # Firefox (Navegador alternativo)
+if [ "${INSTALL_FIREFOX:-true}" = "true" ]; then
 echo "Instalando Firefox..."
 # Verificar se já está instalado
 if command -v firefox &> /dev/null || flatpak list --user 2>/dev/null | grep -i "firefox" | grep -q "org.mozilla.firefox"; then
@@ -866,17 +913,29 @@ else
         check_success "Firefox"
     fi
 fi
+fi
 
 # Java (OpenJDK)
+if [ "${INSTALL_JAVA:-true}" = "true" ]; then
 echo "Instalando Java (OpenJDK)..."
 if command -v java &> /dev/null; then
     echo "✓ Java já está instalado"
 else
-    $ZYPPER_IN java-11-openjdk java-11-openjdk-devel
+    if $ZYPPER_IN java-21-openjdk java-21-openjdk-devel; then
+        echo "✓ Java OpenJDK 21 instalado"
+    elif $ZYPPER_IN java-17-openjdk java-17-openjdk-devel; then
+        echo "✓ Java OpenJDK 17 instalado"
+    elif $ZYPPER_IN java-11-openjdk java-11-openjdk-devel; then
+        echo "✓ Java OpenJDK 11 instalado"
+    else
+        echo "⚠️  Não foi possível instalar o OpenJDK automaticamente"
+    fi
     check_success "Java"
+fi
 fi
 
 # Node.js
+if [ "${INSTALL_NODEJS:-true}" = "true" ]; then
 echo "Instalando Node.js..."
 if command -v node &> /dev/null; then
     echo "✓ Node.js já está instalado"
@@ -895,6 +954,7 @@ if command -v node &> /dev/null; then
 else
     $ZYPPER_IN nodejs npm
     check_success "Node.js"
+fi
 fi
 
 # ============================================
@@ -1002,7 +1062,6 @@ else
       vim \
       nano \
       htop \
-      neofetch \
       tree \
       file \
       which \
@@ -1012,6 +1071,19 @@ else
       libtool \
       pkg-config
     check_success "dependências adicionais"
+fi
+
+# Instalar Fastfetch (com fallback para Neofetch)
+if ! command -v fastfetch &> /dev/null && ! command -v neofetch &> /dev/null; then
+    echo "Instalando Fastfetch (ou Neofetch como fallback)..."
+    if $ZYPPER_IN fastfetch 2>/dev/null; then
+        echo "✓ Fastfetch instalado"
+    else
+        $ZYPPER_IN neofetch || true
+        echo "✓ Neofetch instalado (fallback)"
+    fi
+else
+    echo "✓ Fastfetch/Neofetch já está instalado"
 fi
 
 # Instalar ferramentas divertidas e úteis
@@ -1049,6 +1121,7 @@ else
 fi
 
 # Instalar Docker e Docker Compose
+if [ "${INSTALL_DOCKER:-true}" = "true" ]; then
 echo "Instalando Docker e Docker Compose..."
 if ! command -v docker &> /dev/null; then
     echo "🧹 Limpando repositórios Docker problemáticos..."
@@ -1090,8 +1163,10 @@ else
     echo "✓ Docker Compose disponível"
 fi
 check_success "Docker e Docker Compose"
+fi
 
 # Instalar yt-dlp (sucessor do youtube-dl)
+if [ "${INSTALL_YTDLP:-true}" = "true" ]; then
 echo "Instalando yt-dlp..."
 if ! command -v yt-dlp &> /dev/null; then
     # Tentar instalar via pip primeiro (mais atualizado)
@@ -1110,8 +1185,10 @@ else
     echo "✓ yt-dlp já está instalado"
 fi
 check_success "yt-dlp"
+fi
 
 # Osu! (Jogo de ritmo)
+if [ "${INSTALL_OSU:-true}" = "true" ]; then
 echo ""
 echo "Instalando Osu!..."
 # Verificar se já está instalado
@@ -1145,8 +1222,10 @@ else
         fi
     fi
 fi
+fi
 
 # Steam (Plataforma de Jogos)
+if [ "${INSTALL_STEAM:-true}" = "true" ]; then
 echo ""
 echo "Instalando Steam..."
 if command -v steam &> /dev/null || flatpak list --user 2>/dev/null | grep -i "steam" | grep -q "com.valvesoftware.Steam"; then
@@ -1171,8 +1250,10 @@ else
     fi
 fi
 check_success "Steam"
+fi
 
 # Lutris (Gerenciador de Jogos)
+if [ "${INSTALL_LUTRIS:-true}" = "true" ]; then
 echo ""
 echo "Instalando Lutris..."
 if command -v lutris &> /dev/null || flatpak list --user 2>/dev/null | grep -i "lutris" | grep -q "net.lutris.Lutris"; then
@@ -1196,8 +1277,10 @@ else
     fi
 fi
 check_success "Lutris"
+fi
 
 # Heroic Games Launcher (Epic Games & GOG)
+if [ "${INSTALL_HEROIC:-true}" = "true" ]; then
 echo ""
 echo "Instalando Heroic Games Launcher..."
 if command -v heroic &> /dev/null || flatpak list --user 2>/dev/null | grep -q "com.heroicgameslauncher.hgl"; then
@@ -1216,8 +1299,10 @@ else
     fi
 fi
 check_success "Heroic Games Launcher"
+fi
 
 # FreeRDP (Dependência do WinBoat)
+if [ "${INSTALL_WINBOAT:-true}" = "true" ]; then
 echo ""
 echo "Instalando FreeRDP (dependência do WinBoat)..."
 if command -v xfreerdp &> /dev/null; then
@@ -1324,8 +1409,10 @@ EOF
         echo "   Visite https://www.winboat.app/ para mais informações"
     fi
 fi
+fi
 
 # Driver Oficial da Huion Tablet
+if [ "${INSTALL_HUION_DRIVER:-true}" = "true" ]; then
 echo ""
 echo "Instalando Driver Oficial da Huion..."
 if ! command -v huiontablet &> /dev/null && ! [ -f "/usr/lib/huiontablet/huiontablet" ]; then
@@ -1426,6 +1513,7 @@ else
     echo "✓ Driver Oficial da Huion já está instalado"
 fi
 check_success "Driver Oficial da Huion"
+fi
 
 # Nota sobre compatibilidade com jogos
 echo ""
@@ -1433,6 +1521,7 @@ echo "Nota: Driver Oficial da Huion instalado para melhor compatibilidade com ta
 echo "   Para jogos como osu!, configure Raw Input: OFF nas configurações do jogo"
 
 # WireGuard VPN
+if [ "${INSTALL_WIREGUARD:-true}" = "true" ]; then
 echo ""
 echo "Instalando WireGuard..."
 if command -v wg &> /dev/null || command -v wg-quick &> /dev/null; then
@@ -1449,10 +1538,12 @@ else
     fi
 fi
 check_success "WireGuard"
+fi
 
 # ====================================
 # FERRAMENTAS DE SEGURANÇA (KALI LINUX)
 # ====================================
+if [ "${INSTALL_SECURITY_TOOLS:-true}" = "true" ]; then
 echo ""
 echo "=========================================="
 echo "🔒 Instalando Ferramentas de Segurança"
@@ -1460,6 +1551,7 @@ echo "=========================================="
 echo ""
 
 # Nmap (Scanner de Rede)
+if [ "${INSTALL_NMAP:-true}" = "true" ]; then
 echo "Instalando Nmap..."
 if command -v nmap &> /dev/null; then
     echo "✓ Nmap já está instalado"
@@ -1467,8 +1559,10 @@ else
     $ZYPPER_IN nmap
     check_success "Nmap"
 fi
+fi
 
 # Wireshark (Análise de Pacotes)
+if [ "${INSTALL_WIRESHARK:-true}" = "true" ]; then
 echo "Instalando Wireshark..."
 if command -v wireshark &> /dev/null; then
     echo "✓ Wireshark já está instalado"
@@ -1479,17 +1573,21 @@ else
     echo "⚠️  IMPORTANTE: Faça logout e login novamente para usar Wireshark sem sudo"
     check_success "Wireshark"
 fi
+fi
 
 # John the Ripper (Quebra de Senhas)
+if [ "${INSTALL_JOHN:-true}" = "true" ]; then
 echo "Instalando John the Ripper..."
-if command -v john &> /dev/null; then
+if command -v john &> /dev/null || [ -x /usr/sbin/john ]; then
     echo "✓ John the Ripper já está instalado"
 else
     $ZYPPER_IN john
     check_success "John the Ripper"
 fi
+fi
 
 # Hydra (Brute Force)
+if [ "${INSTALL_HYDRA:-true}" = "true" ]; then
 echo "Instalando Hydra..."
 if command -v hydra &> /dev/null; then
     echo "✓ Hydra já está instalado"
@@ -1497,8 +1595,10 @@ else
     $ZYPPER_IN hydra
     check_success "Hydra"
 fi
+fi
 
 # Aircrack-ng (Segurança WiFi)
+if [ "${INSTALL_AIRCRACK:-true}" = "true" ]; then
 echo "Instalando Aircrack-ng..."
 if command -v aircrack-ng &> /dev/null; then
     echo "✓ Aircrack-ng já está instalado"
@@ -1506,8 +1606,10 @@ else
     $ZYPPER_IN aircrack-ng
     check_success "Aircrack-ng"
 fi
+fi
 
 # SQLMap (SQL Injection)
+if [ "${INSTALL_SQLMAP:-true}" = "true" ]; then
 echo "Instalando SQLMap..."
 if command -v sqlmap &> /dev/null; then
     echo "✓ SQLMap já está instalado"
@@ -1515,13 +1617,16 @@ else
     # Instalar via pipx (melhor para ambientes gerenciados)
     if ! command -v pipx &> /dev/null; then
         $ZYPPER_IN python3-pipx
+        pipx ensurepath
     fi
     pipx install sqlmap
     echo "✓ SQLMap instalado via pipx"
     check_success "SQLMap"
 fi
+fi
 
 # Nikto (Scanner Web)
+if [ "${INSTALL_NIKTO:-true}" = "true" ]; then
 echo "Instalando Nikto..."
 if command -v nikto &> /dev/null || [ -f "$HOME/.local/bin/nikto" ]; then
     echo "✓ Nikto já está instalado"
@@ -1561,8 +1666,10 @@ else
     fi
     check_success "Nikto"
 fi
+fi
 
 # Hashcat (Quebra de Hash)
+if [ "${INSTALL_HASHCAT:-true}" = "true" ]; then
 echo "Instalando Hashcat..."
 if command -v hashcat &> /dev/null; then
     echo "✓ Hashcat já está instalado"
@@ -1570,8 +1677,10 @@ else
     $ZYPPER_IN hashcat
     check_success "Hashcat"
 fi
+fi
 
 # Gobuster (Directory/DNS Bruteforce)
+if [ "${INSTALL_GOBUSTER:-true}" = "true" ]; then
 echo "Instalando Gobuster..."
 if command -v gobuster &> /dev/null; then
     echo "✓ Gobuster já está instalado"
@@ -1585,8 +1694,14 @@ else
     echo "   Executável: ~/go/bin/gobuster"
     check_success "Gobuster"
 fi
+if [ -x "$HOME/go/bin/gobuster" ]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$HOME/go/bin/gobuster" "$HOME/.local/bin/gobuster"
+fi
+fi
 
 # ffuf (Fuzzing Web)
+if [ "${INSTALL_FFUF:-true}" = "true" ]; then
 echo "Instalando ffuf..."
 if command -v ffuf &> /dev/null; then
     echo "✓ ffuf já está instalado"
@@ -1600,30 +1715,42 @@ else
     echo "   Executável: ~/go/bin/ffuf"
     check_success "ffuf"
 fi
+if [ -x "$HOME/go/bin/ffuf" ]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$HOME/go/bin/ffuf" "$HOME/.local/bin/ffuf"
+fi
+fi
 
 echo ""
 echo "✓ Ferramentas de Segurança instaladas com sucesso!"
+fi
 
 # ====================================
 # FERRAMENTAS DE OSINT
 # ====================================
+if [ "${INSTALL_OSINT_TOOLS:-true}" = "true" ]; then
 echo ""
 echo "=========================================="
 echo "🔍 Instalando Ferramentas de OSINT"
 echo "=========================================="
 echo ""
 
-# Criar diretório para ferramentas OSINT
-mkdir -p "$HOME/osint-tools"
+# Criar diretórios para ferramentas OSINT e binários globais do usuário
+mkdir -p "$HOME/osint-tools" "$HOME/.local/bin"
+if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+    export PATH="$HOME/.local/bin:$PATH"
+    add_to_bashrc "export PATH=\"$HOME/.local/bin:\$PATH\""
+fi
 
 # Sherlock (Busca de Username)
+if [ "${INSTALL_SHERLOCK:-true}" = "true" ]; then
 echo "Instalando Sherlock..."
 if [ -d "$HOME/osint-tools/sherlock" ]; then
     echo "✓ Sherlock já está instalado"
 else
     echo "   Clonando repositório do Sherlock..."
     git clone https://github.com/sherlock-project/sherlock.git "$HOME/osint-tools/sherlock"
-    cd "$HOME/osint-tools/sherlock"
+    cd "$HOME/osint-tools/sherlock" || exit 1
     
     # Criar ambiente virtual
     python3 -m venv venv
@@ -1632,30 +1759,31 @@ else
     pip install .
     deactivate
     
-    # Criar script wrapper
+    echo "✓ Sherlock instalado com sucesso"
+    cd - > /dev/null || true
+    check_success "Sherlock"
+fi
+if [ -x "$HOME/osint-tools/sherlock/venv/bin/sherlock" ]; then
     cat > "$HOME/osint-tools/sherlock/sherlock-run.sh" << 'EOF'
 #!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/sherlock/sherlock.py" "$@"
-deactivate
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/sherlock" "$@"
 EOF
     chmod +x "$HOME/osint-tools/sherlock/sherlock-run.sh"
-    
-    echo "✓ Sherlock instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/sherlock/sherlock-run.sh <username>"
-    cd - > /dev/null
-    check_success "Sherlock"
+    ln -sf "$HOME/osint-tools/sherlock/venv/bin/sherlock" "$HOME/.local/bin/sherlock"
+    echo "   ✓ Comando global disponível: sherlock <username>"
+fi
 fi
 
 # theHarvester (Coleta de Emails)
+if [ "${INSTALL_THEHARVESTER:-true}" = "true" ]; then
 echo "Instalando theHarvester..."
 if [ -d "$HOME/osint-tools/theHarvester" ]; then
     echo "✓ theHarvester já está instalado"
 else
     echo "   Clonando repositório do theHarvester..."
     git clone https://github.com/laramies/theHarvester.git "$HOME/osint-tools/theHarvester"
-    cd "$HOME/osint-tools/theHarvester"
+    cd "$HOME/osint-tools/theHarvester" || exit 1
     
     # Criar ambiente virtual
     python3 -m venv venv
@@ -1664,30 +1792,32 @@ else
     pip install .
     deactivate
     
-    # Criar script wrapper
+    echo "✓ theHarvester instalado com sucesso"
+    cd - > /dev/null || true
+    check_success "theHarvester"
+fi
+if [ -x "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" ]; then
     cat > "$HOME/osint-tools/theHarvester/theharvester-run.sh" << 'EOF'
 #!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/theHarvester.py" "$@"
-deactivate
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/theHarvester" "$@"
 EOF
     chmod +x "$HOME/osint-tools/theHarvester/theharvester-run.sh"
-    
-    echo "✓ theHarvester instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/theHarvester/theharvester-run.sh"
-    cd - > /dev/null
-    check_success "theHarvester"
+    ln -sf "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" "$HOME/.local/bin/theHarvester"
+    ln -sf "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" "$HOME/.local/bin/theharvester"
+    echo "   ✓ Comando global disponível: theHarvester"
+fi
 fi
 
 # Recon-ng (Framework de Reconhecimento)
+if [ "${INSTALL_RECONNG:-true}" = "true" ]; then
 echo "Instalando Recon-ng..."
 if command -v recon-ng &> /dev/null || [ -d "$HOME/osint-tools/recon-ng" ]; then
     echo "✓ Recon-ng já está instalado"
 else
     echo "   Clonando repositório do Recon-ng..."
     git clone https://github.com/lanmaster53/recon-ng.git "$HOME/osint-tools/recon-ng"
-    cd "$HOME/osint-tools/recon-ng"
+    cd "$HOME/osint-tools/recon-ng" || exit 1
     
     # Criar ambiente virtual
     python3 -m venv venv
@@ -1696,23 +1826,24 @@ else
     pip install -r REQUIREMENTS
     deactivate
     
-    # Criar script wrapper
+    echo "✓ Recon-ng instalado com sucesso"
+    cd - > /dev/null || true
+    check_success "Recon-ng"
+fi
+if [ -x "$HOME/osint-tools/recon-ng/venv/bin/python" ] && [ -f "$HOME/osint-tools/recon-ng/recon-ng" ]; then
     cat > "$HOME/osint-tools/recon-ng/recon-ng-run.sh" << 'EOF'
 #!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/recon-ng" "$@"
-deactivate
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/recon-ng" "$@"
 EOF
     chmod +x "$HOME/osint-tools/recon-ng/recon-ng-run.sh"
-    
-    echo "✓ Recon-ng instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/recon-ng/recon-ng-run.sh"
-    cd - > /dev/null
-    check_success "Recon-ng"
+    ln -sf "$HOME/osint-tools/recon-ng/recon-ng-run.sh" "$HOME/.local/bin/recon-ng"
+    echo "   ✓ Comando global disponível: recon-ng"
+fi
 fi
 
 # SpiderFoot (Automação OSINT)
+if [ "${INSTALL_SPIDERFOOT:-true}" = "true" ]; then
 echo "Instalando SpiderFoot..."
 if [ -d "$HOME/osint-tools/spiderfoot" ]; then
     echo "✓ SpiderFoot já está instalado"
@@ -1726,7 +1857,7 @@ else
     echo "   Clonando repositório do SpiderFoot..."
     mkdir -p "$HOME/osint-tools"
     git clone https://github.com/smicallef/spiderfoot.git "$HOME/osint-tools/spiderfoot"
-    cd "$HOME/osint-tools/spiderfoot"
+    cd "$HOME/osint-tools/spiderfoot" || exit 1
     
     echo "   Criando ambiente virtual..."
     python3 -m venv venv
@@ -1748,19 +1879,7 @@ else
     echo "   Instalando dependências do SpiderFoot..."
     if pip install -r requirements.txt 2>/dev/null; then
         deactivate
-        
-        # Criar script wrapper
-        cat > "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/venv/bin/activate"
-python "$SCRIPT_DIR/sf.py" "$@"
-deactivate
-EOF
-        chmod +x "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh"
-        
         echo "✓ SpiderFoot instalado com sucesso"
-        echo "   Para usar: ~/osint-tools/spiderfoot/spiderfoot-run.sh -l 127.0.0.1:5001"
         check_success "SpiderFoot"
     else
         deactivate
@@ -1769,10 +1888,32 @@ EOF
         rm -rf "$HOME/osint-tools/spiderfoot"
         echo "   Nota: Python $PYTHON_VERSION pode não ser compatível com SpiderFoot"
     fi
-    cd - > /dev/null
+    cd - > /dev/null || true
+fi
+if [ -x "$HOME/osint-tools/spiderfoot/venv/bin/python" ] && [ -f "$HOME/osint-tools/spiderfoot/sf.py" ]; then
+    cat > "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/sf.py" "$@"
+EOF
+    chmod +x "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh"
+    ln -sf "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" "$HOME/.local/bin/spiderfoot"
+    ln -sf "$HOME/osint-tools/spiderfoot/spiderfoot-run.sh" "$HOME/.local/bin/sf"
+    if [ -f "$HOME/osint-tools/spiderfoot/sfcli.py" ]; then
+        cat > "$HOME/osint-tools/spiderfoot/spiderfoot-cli.sh" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/sfcli.py" "$@"
+EOF
+        chmod +x "$HOME/osint-tools/spiderfoot/spiderfoot-cli.sh"
+        ln -sf "$HOME/osint-tools/spiderfoot/spiderfoot-cli.sh" "$HOME/.local/bin/sfcli"
+    fi
+    echo "   ✓ Comandos globais disponíveis: spiderfoot / sf / sfcli"
+fi
 fi
 
 # GHunt (Google Account OSINT)
+if [ "${INSTALL_GHUNT:-true}" = "true" ]; then
 echo "Instalando GHunt..."
 if command -v ghunt &> /dev/null; then
     echo "✓ GHunt já está instalado"
@@ -1780,21 +1921,24 @@ else
     echo "   Instalando GHunt via pipx..."
     if ! command -v pipx &> /dev/null; then
         $ZYPPER_IN python3-pipx
+        pipx ensurepath
     fi
     pipx install ghunt
     echo "✓ GHunt instalado com sucesso"
     echo "   Para usar: ghunt email <email>"
     check_success "GHunt"
 fi
+fi
 
 # PhoneInfoga (Phone Number OSINT)
+if [ "${INSTALL_PHONEINFOGA:-true}" = "true" ]; then
 echo "Instalando PhoneInfoga..."
 if command -v phoneinfoga &> /dev/null || [ -f "$HOME/osint-tools/phoneinfoga/phoneinfoga" ]; then
     echo "✓ PhoneInfoga já está instalado"
 else
     echo "   Baixando PhoneInfoga..."
     mkdir -p "$HOME/osint-tools/phoneinfoga"
-    cd "$HOME/osint-tools/phoneinfoga"
+    cd "$HOME/osint-tools/phoneinfoga" || exit 1
     
     # Detectar arquitetura
     ARCH=$(uname -m)
@@ -1808,12 +1952,17 @@ else
     chmod +x phoneinfoga
     rm phoneinfoga.tar.gz
     echo "✓ PhoneInfoga instalado com sucesso"
-    echo "   Para usar: ~/osint-tools/phoneinfoga/phoneinfoga"
-    cd - > /dev/null
+    cd - > /dev/null || true
     check_success "PhoneInfoga"
+fi
+if [ -x "$HOME/osint-tools/phoneinfoga/phoneinfoga" ]; then
+    ln -sf "$HOME/osint-tools/phoneinfoga/phoneinfoga" "$HOME/.local/bin/phoneinfoga"
+    echo "   ✓ Comando global disponível: phoneinfoga"
+fi
 fi
 
 # Maigret (Busca de Username Avançada)
+if [ "${INSTALL_MAIGRET:-true}" = "true" ]; then
 echo "Instalando Maigret..."
 if command -v maigret &> /dev/null; then
     echo "✓ Maigret já está instalado"
@@ -1821,14 +1970,17 @@ else
     echo "   Instalando Maigret via pipx..."
     if ! command -v pipx &> /dev/null; then
         $ZYPPER_IN python3-pipx
+        pipx ensurepath
     fi
     pipx install maigret
     echo "✓ Maigret instalado com sucesso"
     echo "   Para usar: maigret <username>"
     check_success "Maigret"
 fi
+fi
 
 # Holehe (Email OSINT)
+if [ "${INSTALL_HOLEHE:-true}" = "true" ]; then
 echo "Instalando Holehe..."
 if command -v holehe &> /dev/null; then
     echo "✓ Holehe já está instalado"
@@ -1836,6 +1988,7 @@ else
     echo "   Instalando Holehe via pipx..."
     if ! command -v pipx &> /dev/null; then
         $ZYPPER_IN python3-pipx
+        pipx ensurepath
     fi
     pipx install holehe
     echo "✓ Holehe instalado com sucesso"
@@ -1843,19 +1996,26 @@ else
     echo "   Holehe verifica se um email está registrado em mais de 120 sites"
     check_success "Holehe"
 fi
+fi
 
 echo ""
 echo "✓ Ferramentas de OSINT instaladas com sucesso!"
 echo ""
 echo "📁 Ferramentas OSINT instaladas em: ~/osint-tools/"
 echo ""
+fi
 
 # Configurar Java
 echo ""
 echo "Configurando Java..."
-sudo alternatives --install /usr/bin/java java /usr/lib64/jvm/java-11-openjdk-11/bin/java 1
-sudo alternatives --set java /usr/lib64/jvm/java-11-openjdk-11/bin/java
-echo "Java configurado como alternativa padrão"
+JAVA_PATH=$(find /usr/lib64/jvm -maxdepth 3 -path "*/bin/java" 2>/dev/null | head -n 1 || true)
+if [ -n "$JAVA_PATH" ] && [ -x "$JAVA_PATH" ]; then
+    sudo alternatives --install /usr/bin/java java "$JAVA_PATH" 1 2>/dev/null || true
+    sudo alternatives --set java "$JAVA_PATH" 2>/dev/null || true
+    echo "✓ Java configurado como alternativa padrão: $JAVA_PATH"
+else
+    echo "⚠️  Nenhuma instalação do OpenJDK encontrada em /usr/lib64/jvm"
+fi
 
 # Configurar Git com autenticação
 echo ""
@@ -1868,9 +2028,6 @@ if command -v git &> /dev/null; then
         echo "   Para configurar o Git, execute:"
         echo "   git config --global user.name 'Seu Nome'"
         echo "   git config --global user.email 'seu.email@exemplo.com'"
-        echo ""
-        echo "   Para configuração completa com GitHub, execute:"
-        echo "   /home/juca/Documentos/Gerenciar Git/configurar-github.sh"
     else
         echo "✓ Git já está configurado"
         echo "   Nome: $(git config --global user.name)"
@@ -1878,11 +2035,10 @@ if command -v git &> /dev/null; then
     fi
     
     # Verificar se chaves SSH existem
-    if [ ! -f ~/.ssh/id_rsa ] || [ ! -f ~/.ssh/id_rsa.pub ]; then
+    if [ ! -f ~/.ssh/id_rsa ] && [ ! -f ~/.ssh/id_ed25519 ]; then
         echo "⚠️  Chaves SSH não encontradas"
         echo "   Para gerar chaves SSH, execute:"
-        echo "   ssh-keygen -t rsa -b 4096 -C 'seu.email@exemplo.com'"
-        echo "   /home/juca/Documentos/Gerenciar Git/configurar-github.sh"
+        echo "   ssh-keygen -t ed25519 -C 'seu.email@exemplo.com'"
     else
         echo "✓ Chaves SSH já existem"
     fi

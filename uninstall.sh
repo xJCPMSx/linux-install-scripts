@@ -204,6 +204,8 @@ uninstall_debian() {
     
     # Desinstalar Antigravity
     echo -e "${YELLOW}Removendo Antigravity...${NC}"
+    sudo apt remove -y antigravity 2>/dev/null || echo "Antigravity apt não encontrado"
+    sudo rm -f /etc/apt/sources.list.d/antigravity.list /etc/apt/keyrings/antigravity-repo-key.gpg 2>/dev/null || true
     pip3 uninstall -y antigravity 2>/dev/null || echo "Antigravity pip não encontrado"
     pip uninstall -y antigravity 2>/dev/null || echo "Antigravity pip não encontrado"
     
@@ -291,17 +293,18 @@ remove_custom_files() {
     echo -e "${YELLOW}Removendo ferramentas OSINT...${NC}"
     rm -rf ~/osint-tools 2>/dev/null || echo "Diretório OSINT não encontrado"
     rm -rf ~/.local/bin/sherlock 2>/dev/null || echo "Sherlock não encontrado"
-    rm -rf ~/.local/bin/theharvester 2>/dev/null || echo "theHarvester não encontrado"
+    rm -rf ~/.local/bin/theHarvester ~/.local/bin/theharvester 2>/dev/null || echo "theHarvester não encontrado"
     rm -rf ~/.local/bin/recon-ng 2>/dev/null || echo "Recon-ng não encontrado"
-    rm -rf ~/.local/bin/spiderfoot 2>/dev/null || echo "SpiderFoot não encontrado"
+    rm -rf ~/.local/bin/spiderfoot ~/.local/bin/sf ~/.local/bin/sfcli 2>/dev/null || echo "SpiderFoot não encontrado"
     rm -rf ~/.local/bin/ghunt 2>/dev/null || echo "GHunt não encontrado"
     rm -rf ~/.local/bin/phoneinfoga 2>/dev/null || echo "PhoneInfoga não encontrado"
     rm -rf ~/.local/bin/maigret 2>/dev/null || echo "Maigret não encontrado"
     
     # Remover ferramentas Go (Gobuster, ffuf)
     echo -e "${YELLOW}Removendo ferramentas Go...${NC}"
-    rm -f ~/go/bin/gobuster 2>/dev/null || echo "Gobuster não encontrado"
-    rm -f ~/go/bin/ffuf 2>/dev/null || echo "ffuf não encontrado"
+    rm -f ~/go/bin/gobuster ~/.local/bin/gobuster 2>/dev/null || echo "Gobuster não encontrado"
+    rm -f ~/go/bin/ffuf ~/.local/bin/ffuf 2>/dev/null || echo "ffuf não encontrado"
+    rm -f ~/.local/bin/agy 2>/dev/null || true
     
     # Remover ferramentas Python (SQLMap, pipx)
     echo -e "${YELLOW}Removendo ferramentas Python...${NC}"

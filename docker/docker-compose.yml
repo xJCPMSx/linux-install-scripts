@@ -73,7 +73,7 @@ services:
       - ../:/home/developer/workspace
     networks:
       - linux-install-network
-    command: ["/bin/bash", "-c", "cd /home/developer/workspace && ./ci/test.sh"]
+    command: ["/bin/bash", "-c", "cd /home/developer/workspace && ./auto-install.sh --test-detect"]
 
 networks:
   linux-install-network:
