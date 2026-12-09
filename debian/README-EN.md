@@ -3,7 +3,7 @@
 [![Debian](https://img.shields.io/badge/Debian-11%20%7C%2012%20%7C%2013-A80030?style=flat&logo=debian)](https://www.debian.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?style=flat&logo=ubuntu)](https://ubuntu.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
+[![Version](https://img.shields.io/badge/Version-1.2--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
 
@@ -26,15 +26,18 @@ Automated script for installing essential programs on Debian/Ubuntu-based system
 
 ## 🎯 Installed Programs
 
-### 🤖 **AI Tools (New in v1.1-stable)**
+### 🤖 **AI Tools**
 - **Antigravity** - Official Google AI CLI (via official APT repository)
 - **Claude Code** - Official Anthropic CLI via npm (`@anthropic-ai/claude-code`)
+- **OpenCode** - Open-source AI CLI via npm (`opencode-ai`)
+- **Gemini CLI** - Official Google Gemini CLI via npm (`@google/gemini-cli`)
+- **Ollama** - Local LLM runner (optional, `INSTALL_OLLAMA=false` by default)
 
 ### 🔧 **Development Tools**
 - **Compilers:** GCC, G++, Make, CMake, Ninja, build-essential
 - **Development dependencies:** `libglib2.0-dev`, `libcairo2-dev`, `libssl-dev`, `libgusb-dev`, `libgirepository1.0-dev`, `libgudev-1.0-dev`, `gtk-doc-tools`
-- **Languages:** Java (OpenJDK with automatic fallback 11→17→21→25→default), Node.js, npm, Python3, pip
-- **Version Control:** Git
+- **Languages:** Java (OpenJDK with automatic fallback 11→17→21→25→default), Node.js, npm, Python3, pip, **uv** (fast Python manager)
+- **CLI Productivity:** Git, **GitHub CLI (`gh`)**, **Modern CLI** (`ripgrep`, `fd-find`, `fzf`, `bat`, `btop`, `jq`, `tmux`), **lazygit & lazydocker**, **Zsh + Starship** (optional)
 - **Editors:** VSCode (via Flatpak), Cursor (official `.deb` package - AI-powered editor)
 
 ### 🌐 **Browsers**
@@ -48,13 +51,17 @@ Automated script for installing essential programs on Debian/Ubuntu-based system
 - **Heroic Games Launcher** - Client for Epic Games Store and GOG (Flatpak)
 - **Osu!** - Rhythm game (Flatpak with AppImage fallback)
 - **WinBoat** - Run Windows apps on Linux (AppImage)
+- **ProtonUp-Qt** - GE-Proton / Wine-GE version manager (Flatpak)
+- **MangoHud** - In-game FPS, CPU and GPU overlay
 - **GameMode** - Performance optimization for games
 - **DXVK** - Environment variables and DirectX to Vulkan compatibility
 - **Vulkan** - Modern graphics API (backward compatible with Debian 11/12)
 
-### 🎵 **Multimedia**
+### 🎵 **Multimedia & Communication**
 - **Spotify** - Music streaming (Flatpak; detects existing Flatpak/APT/Snap installations)
 - **yt-dlp** - Video downloader (via pip with APT fallback)
+- **OBS Studio** - Recording and streaming (optional, Flatpak)
+- **Discord** - Dev/gaming communication (optional, Flatpak)
 
 ### 🛠️ **Tools & Drivers**
 - **AnyDesk** - Remote desktop (Flatpak)
@@ -76,6 +83,9 @@ Automated script for installing essential programs on Debian/Ubuntu-based system
 - **Hashcat** - Hash cracker
 - **Gobuster** - Directory/DNS bruteforce (Go, symlinked in `~/.local/bin`)
 - **ffuf** - Web fuzzing (Go, symlinked in `~/.local/bin`)
+- **Subfinder & Nuclei** - Subdomain enumeration and vulnerability scanner (ProjectDiscovery via Go, symlinked in `~/.local/bin`)
+- **Tor + Proxychains** - Anonymous routing (optional)
+- **ExifTool** - File/image metadata inspection
 - **SpiderFoot** - OSINT automation
 - **Sherlock** - Username search on social networks
 - **theHarvester** - Email and information gathering
@@ -95,11 +105,19 @@ cd linux-install-scripts
 
 # Automatic detection (runs Debian/Ubuntu script)
 ./auto-install.sh
+
+# Ready-to-use profiles and simulation (--dry-run)
+./auto-install.sh --profile dev-ai --dry-run
+./auto-install.sh --profile gaming
+
+# Diagnostics / auto-repair and backup
+./auto-install.sh --doctor --fix
+./auto-install.sh --backup create
 ```
 
 ### **🖥️ Graphical Interface:**
 ```bash
-# Interactive graphical interface
+# Interactive graphical interface (GTK 3 + Zenity/KDialog fallback)
 ./gui-install.sh
 ```
 
@@ -109,6 +127,11 @@ cd linux-install-scripts
 cd debian
 chmod +x install-programs-debian.sh
 ./install-programs-debian.sh
+
+# Useful Debian/Ubuntu script options
+./install-programs-debian.sh --dry-run                # Simulate without modifying the system
+./install-programs-debian.sh --profile dev-ai         # Apply predefined profile
+./install-programs-debian.sh --help                   # Show help
 ```
 
 ## 📋 Prerequisites
@@ -141,26 +164,36 @@ chmod +x install-programs-debian.sh
 - ✅ **KDE Plasma optimizations** (disables KDE Wallet, configures KWin/Qt/Flatpak when KDE is detected)
 - ✅ **TRIM automatically enabled** for SSDs and `GRUB_TIMEOUT=3` configured
 - ✅ **Unnecessary services disabled** (bluetooth, cups, avahi-daemon)
+- ✅ **Optional basic firewall (`CONFIGURE_FIREWALL`)** with `ufw` (deny incoming / allow outgoing)
+- ✅ **Structured final summary** (installed, skipped, failed) + logs in `/tmp/`
 
 ## 🗂️ Project Structure
 
 ```
 .
-├── auto-install.sh           # Automatic distribution detection
-├── CHANGELOG.md              # Version history
+├── arch/
+│   └── install-programs-arch.sh    # Script for Arch Linux and derivatives
+├── auto-install.sh                 # Automatic detection, CLI profiles, --dry-run, --doctor, --backup
+├── backup/
+│   └── backup.sh                   # Snapshot and restore of configs and package lists
+├── CHANGELOG.md                    # Version history
 ├── config/
-│   └── config.conf           # Customizable settings
+│   └── config.conf                 # Customizable settings
 ├── debian/
-│   ├── huion/                # Official Huion driver
+│   ├── huion/                      # Official Huion driver
 │   ├── install-programs-debian.sh
 │   ├── README-EN.md
 │   └── README.md
 ├── docker/
 │   ├── docker-compose.yml
 │   └── Dockerfile
+├── fedora/
+│   └── install-programs-fedora.sh  # Script for Fedora and derivatives
 ├── gui/
-│   └── installer_gui.py      # Modern GTK 3 graphical interface
-├── gui-install.sh            # GUI launcher (GTK 3 + Zenity / KDialog fallback)
+│   └── installer_gui.py            # Modern GTK 3 graphical interface
+├── gui-install.sh                  # GUI launcher (GTK 3 + Zenity / KDialog fallback)
+├── lib/
+│   └── common.sh                   # Shared library (profiles, dry-run, summary, helpers)
 ├── LICENSE
 ├── opensuse/
 │   ├── huion/
@@ -169,7 +202,9 @@ chmod +x install-programs-debian.sh
 │   └── README.md
 ├── README-EN.md
 ├── README.md
-└── uninstall.sh              # Uninstallation script
+├── scripts/
+│   └── doctor.sh                   # Diagnostics and auto-repair (--fix)
+└── uninstall.sh                    # Full or selective uninstallation (--only)
 ```
 
 ## 🐳 Docker and Docker Compose
@@ -535,6 +570,18 @@ INSTALL_YTDLP=true
 INSTALL_FUN_TOOLS=true
 INSTALL_ANTIGRAVITY=true
 INSTALL_CLAUDE_CODE=true
+INSTALL_OPENCODE=true
+INSTALL_GEMINI_CLI=true
+INSTALL_OLLAMA=false
+INSTALL_GH_CLI=true
+INSTALL_MODERN_CLI=true
+INSTALL_ZSH_STARSHIP=false
+INSTALL_UV=true
+INSTALL_LAZYTOOLS=true
+INSTALL_PROTONUP_QT=true
+INSTALL_MANGOHUD=true
+INSTALL_OBS_STUDIO=false
+INSTALL_DISCORD=false
 
 [GAMING]
 INSTALL_WINBOAT=true
@@ -542,9 +589,13 @@ ENABLE_GAMEMODE=true
 
 [SECURITY]
 INSTALL_SECURITY_TOOLS=true
+INSTALL_TOR_PROXYCHAINS=false
+INSTALL_SUBFINDER=true
+INSTALL_NUCLEI=true
 
 [OSINT]
 INSTALL_OSINT_TOOLS=true
+INSTALL_EXIFTOOL=true
 
 [SYSTEM_OPTIMIZATIONS]
 ENABLE_TRIM=true
@@ -552,6 +603,7 @@ OPTIMIZE_SWAP=true
 ENABLE_ZRAM=true
 DISABLE_UNNECESSARY_SERVICES=true
 OPTIMIZE_BOOT_TIME=true
+CONFIGURE_FIREWALL=false
 ```
 
 Then run:
@@ -561,12 +613,13 @@ Then run:
 
 ## 🗑️ Uninstallation
 
-To remove all installed programs:
+To remove all installed programs or only specific categories:
 
 ```bash
 # In project root
 cd ..
 ./uninstall.sh
+./uninstall.sh --only osint,gaming
 ```
 
 ## 📝 Important Notes

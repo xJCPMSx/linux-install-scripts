@@ -85,6 +85,10 @@ install_zenity() {
         sudo zypper install -y zenity
     elif command -v apt &> /dev/null; then
         sudo apt install -y zenity
+    elif command -v dnf &> /dev/null; then
+        sudo dnf install -y zenity
+    elif command -v pacman &> /dev/null; then
+        sudo pacman -S --noconfirm --needed zenity
     else
         echo -e "${RED}❌ Não foi possível instalar zenity automaticamente${NC}"
         return 1
@@ -95,13 +99,15 @@ install_zenity() {
 select_and_install() {
     local gui_tool="$1"
     local all_keys=(
-        INSTALL_ANTIGRAVITY INSTALL_CLAUDE_CODE INSTALL_CURSOR INSTALL_OPENCODE
+        INSTALL_ANTIGRAVITY INSTALL_CLAUDE_CODE INSTALL_CURSOR INSTALL_OPENCODE INSTALL_GEMINI_CLI INSTALL_OLLAMA
         INSTALL_VSCODE INSTALL_COMPILERS INSTALL_DEVELOPMENT_DEPS INSTALL_JAVA INSTALL_NODEJS INSTALL_DOCKER
+        INSTALL_GH_CLI INSTALL_MODERN_CLI INSTALL_ZSH_STARSHIP INSTALL_UV INSTALL_LAZYTOOLS
         INSTALL_CHROME INSTALL_BRAVE INSTALL_FIREFOX
-        INSTALL_STEAM INSTALL_LUTRIS INSTALL_HEROIC INSTALL_OSU INSTALL_WINBOAT INSTALL_SPOTIFY INSTALL_YTDLP
+        INSTALL_STEAM INSTALL_LUTRIS INSTALL_HEROIC INSTALL_OSU INSTALL_WINBOAT INSTALL_PROTONUP_QT INSTALL_MANGOHUD
+        INSTALL_SPOTIFY INSTALL_YTDLP INSTALL_OBS_STUDIO INSTALL_DISCORD
         INSTALL_ANYDESK INSTALL_HUION_DRIVER INSTALL_WIREGUARD INSTALL_FLATPAK INSTALL_SNAP INSTALL_FUN_TOOLS
-        INSTALL_SECURITY_TOOLS INSTALL_OSINT_TOOLS
-        ENABLE_ZRAM OPTIMIZE_SWAP ENABLE_TRIM ENABLE_GAMING_OPTIMIZATIONS
+        INSTALL_SECURITY_TOOLS INSTALL_OSINT_TOOLS INSTALL_TOR_PROXYCHAINS INSTALL_SUBFINDER INSTALL_NUCLEI INSTALL_EXIFTOOL
+        ENABLE_ZRAM OPTIMIZE_SWAP ENABLE_TRIM ENABLE_GAMING_OPTIMIZATIONS CONFIGURE_FIREWALL
     )
 
     local selected_raw=""
@@ -124,19 +130,26 @@ select_and_install() {
         selected_raw=$(run_zenity --list --checklist \
             --title="Selecionar Ferramentas - Linux Install Scripts" \
             --text="Marque as ferramentas e otimizações desejadas (suas escolhas serão salvas em config/config.conf):" \
-            --width=760 --height=560 \
+            --width=780 --height=600 \
             --separator=$'\n' \
             --column="Instalar" --column="Chave" --column="Ferramenta / Categoria" \
             "$(get_config_key INSTALL_ANTIGRAVITY)" "INSTALL_ANTIGRAVITY" "🤖 Antigravity (Google AI CLI)" \
             "$(get_config_key INSTALL_CLAUDE_CODE)" "INSTALL_CLAUDE_CODE" "🤖 Claude Code (Anthropic CLI)" \
             "$(get_config_key INSTALL_CURSOR)" "INSTALL_CURSOR" "🤖 Cursor (Editor com IA)" \
-            "$(get_config_key INSTALL_OPENCODE)" "INSTALL_OPENCODE" "🤖 OpenCode (somente openSUSE)" \
+            "$(get_config_key INSTALL_OPENCODE)" "INSTALL_OPENCODE" "🤖 OpenCode (CLI de IA open-source)" \
+            "$(get_config_key INSTALL_GEMINI_CLI)" "INSTALL_GEMINI_CLI" "🤖 Gemini CLI (Google AI no terminal)" \
+            "$(get_config_key INSTALL_OLLAMA)" "INSTALL_OLLAMA" "🤖 Ollama (LLMs locais)" \
             "$(get_config_key INSTALL_VSCODE)" "INSTALL_VSCODE" "💻 Visual Studio Code + Extensões" \
             "$(get_config_key INSTALL_COMPILERS)" "INSTALL_COMPILERS" "💻 Compiladores (GCC, G++, CMake, Ninja, Git)" \
             "$(get_config_key INSTALL_DEVELOPMENT_DEPS)" "INSTALL_DEVELOPMENT_DEPS" "💻 Dependências de Desenvolvimento (GTK/USB/OpenSSL)" \
             "$(get_config_key INSTALL_JAVA)" "INSTALL_JAVA" "💻 Java (OpenJDK)" \
             "$(get_config_key INSTALL_NODEJS)" "INSTALL_NODEJS" "💻 Node.js & npm" \
             "$(get_config_key INSTALL_DOCKER)" "INSTALL_DOCKER" "💻 Docker & Docker Compose" \
+            "$(get_config_key INSTALL_GH_CLI)" "INSTALL_GH_CLI" "💻 GitHub CLI (gh)" \
+            "$(get_config_key INSTALL_MODERN_CLI)" "INSTALL_MODERN_CLI" "💻 CLI Moderna (ripgrep, fd, fzf, bat, btop, jq, tmux)" \
+            "$(get_config_key INSTALL_ZSH_STARSHIP)" "INSTALL_ZSH_STARSHIP" "💻 Zsh + Starship Prompt" \
+            "$(get_config_key INSTALL_UV)" "INSTALL_UV" "💻 uv (gerenciador Python rápido)" \
+            "$(get_config_key INSTALL_LAZYTOOLS)" "INSTALL_LAZYTOOLS" "💻 lazygit & lazydocker" \
             "$(get_config_key INSTALL_CHROME)" "INSTALL_CHROME" "🌐 Google Chrome" \
             "$(get_config_key INSTALL_BRAVE)" "INSTALL_BRAVE" "🌐 Brave Browser" \
             "$(get_config_key INSTALL_FIREFOX)" "INSTALL_FIREFOX" "🌐 Mozilla Firefox" \
@@ -145,8 +158,12 @@ select_and_install() {
             "$(get_config_key INSTALL_HEROIC)" "INSTALL_HEROIC" "🎮 Heroic Games Launcher" \
             "$(get_config_key INSTALL_OSU)" "INSTALL_OSU" "🎮 osu!" \
             "$(get_config_key INSTALL_WINBOAT)" "INSTALL_WINBOAT" "🎮 WinBoat + FreeRDP" \
+            "$(get_config_key INSTALL_PROTONUP_QT)" "INSTALL_PROTONUP_QT" "🎮 ProtonUp-Qt (GE-Proton via Flatpak)" \
+            "$(get_config_key INSTALL_MANGOHUD)" "INSTALL_MANGOHUD" "🎮 MangoHud (Overlay de FPS/GPU)" \
             "$(get_config_key INSTALL_SPOTIFY)" "INSTALL_SPOTIFY" "🎵 Spotify" \
             "$(get_config_key INSTALL_YTDLP)" "INSTALL_YTDLP" "🎵 yt-dlp" \
+            "$(get_config_key INSTALL_OBS_STUDIO)" "INSTALL_OBS_STUDIO" "🎵 OBS Studio" \
+            "$(get_config_key INSTALL_DISCORD)" "INSTALL_DISCORD" "🎵 Discord (Flatpak)" \
             "$(get_config_key INSTALL_ANYDESK)" "INSTALL_ANYDESK" "🛠️ AnyDesk" \
             "$(get_config_key INSTALL_HUION_DRIVER)" "INSTALL_HUION_DRIVER" "🛠️ Driver Oficial da Huion" \
             "$(get_config_key INSTALL_WIREGUARD)" "INSTALL_WIREGUARD" "🛠️ WireGuard VPN" \
@@ -155,10 +172,15 @@ select_and_install() {
             "$(get_config_key INSTALL_FUN_TOOLS)" "INSTALL_FUN_TOOLS" "🛠️ Ferramentas Divertidas (fortune, cowsay, cmatrix, nyancat)" \
             "$(get_config_key INSTALL_SECURITY_TOOLS)" "INSTALL_SECURITY_TOOLS" "🛡️ Suíte de Segurança (Nmap, Wireshark, Hydra, SQLMap, Gobuster, ffuf...)" \
             "$(get_config_key INSTALL_OSINT_TOOLS)" "INSTALL_OSINT_TOOLS" "🔍 Suíte OSINT (Sherlock, theHarvester, Recon-ng, SpiderFoot, Maigret...)" \
+            "$(get_config_key INSTALL_TOR_PROXYCHAINS)" "INSTALL_TOR_PROXYCHAINS" "🛡️ Tor + Proxychains" \
+            "$(get_config_key INSTALL_SUBFINDER)" "INSTALL_SUBFINDER" "🛡️ Subfinder (Enumeração de subdomínios)" \
+            "$(get_config_key INSTALL_NUCLEI)" "INSTALL_NUCLEI" "🛡️ Nuclei (Scanner de vulnerabilidades)" \
+            "$(get_config_key INSTALL_EXIFTOOL)" "INSTALL_EXIFTOOL" "🔍 ExifTool (Metadados OSINT)" \
             "$(get_config_key ENABLE_ZRAM)" "ENABLE_ZRAM" "⚙️ Swap com zram (zstd)" \
             "$(get_config_key OPTIMIZE_SWAP)" "OPTIMIZE_SWAP" "⚙️ Sysctl de Swap idempotente (/etc/sysctl.d/)" \
             "$(get_config_key ENABLE_TRIM)" "ENABLE_TRIM" "⚙️ TRIM automático para SSDs" \
-            "$(get_config_key ENABLE_GAMING_OPTIMIZATIONS)" "ENABLE_GAMING_OPTIMIZATIONS" "⚙️ Otimizações para Jogos (Mesa, Vulkan, GameMode, DXVK)") || return 0
+            "$(get_config_key ENABLE_GAMING_OPTIMIZATIONS)" "ENABLE_GAMING_OPTIMIZATIONS" "⚙️ Otimizações para Jogos (Mesa, Vulkan, GameMode, DXVK)" \
+            "$(get_config_key CONFIGURE_FIREWALL)" "CONFIGURE_FIREWALL" "⚙️ Firewall básico (ufw / firewalld)") || return 0
     fi
 
     if [ -z "$selected_raw" ]; then
@@ -201,6 +223,10 @@ show_statistics() {
         stats+="• Pacotes (Zypper): $(zypper packages --installed-only | wc -l)\n"
     elif command -v dpkg-query &> /dev/null; then
         stats+="• Pacotes (APT/dpkg): $(dpkg-query -f '.\n' -W | wc -l)\n"
+    elif command -v rpm &> /dev/null; then
+        stats+="• Pacotes (RPM): $(rpm -qa | wc -l)\n"
+    elif command -v pacman &> /dev/null; then
+        stats+="• Pacotes (Pacman): $(pacman -Q | wc -l)\n"
     fi
     if command -v flatpak &> /dev/null; then
         stats+="• Aplicativos Flatpak: $(flatpak list --app | wc -l)\n"

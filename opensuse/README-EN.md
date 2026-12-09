@@ -4,7 +4,7 @@
 [![Leap](https://img.shields.io/badge/Leap-15.3+-green.svg)](https://www.opensuse.org/)
 [![Tumbleweed](https://img.shields.io/badge/Tumbleweed-Supported-blue.svg)](https://www.opensuse.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
+[![Version](https://img.shields.io/badge/Version-1.2--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
 
@@ -22,16 +22,18 @@ Automated script for installing essential programs on openSUSE, including compil
 
 ## 🎯 Installed Programs
 
-### 🤖 **AI Tools (New in v1.1-stable)**
+### 🤖 **AI Tools**
 - **Antigravity** - Official Google AI CLI (official `agy` script)
-- **OpenCode** - Development CLI via npm (`opencode`)
+- **OpenCode** - Development CLI via npm (`opencode-ai`)
 - **Claude Code** - Official Anthropic CLI via npm (`@anthropic-ai/claude-code`)
+- **Gemini CLI** - Official Google Gemini CLI via npm (`@google/gemini-cli`)
+- **Ollama** - Local LLM runner (optional, `INSTALL_OLLAMA=false` by default)
 
 ### 🔧 **Development Tools**
 - **Compilers:** GCC, G++, Make, CMake, Ninja, Meson
 - **Development dependencies:** `glib2-devel`, `libgusb-devel`, `gobject-introspection-devel`, `cairo-devel`, `libopenssl-devel`, `libgudev-1_0-devel`, `gtk-doc`
-- **Languages:** Java (OpenJDK with 21→17→11 fallback), Node.js, npm, Python3
-- **Version Control:** Git
+- **Languages:** Java (OpenJDK with 21→17→11 fallback), Node.js, npm, Python3, **uv** (fast Python manager)
+- **CLI Productivity:** Git, **GitHub CLI (`gh`)**, **Modern CLI** (`ripgrep`, `fd`, `fzf`, `bat`, `btop`, `jq`, `tmux`), **lazygit & lazydocker**, **Zsh + Starship** (optional)
 - **Editors:** VSCode (official Microsoft/Zypper repository + extensions), Cursor (AppImage extracted to `~/Applications/cursor/`)
 
 ### 🌐 **Browsers**
@@ -45,12 +47,16 @@ Automated script for installing essential programs on openSUSE, including compil
 - **Heroic Games Launcher** - Epic Games and GOG client (Flatpak)
 - **Osu!** - Rhythm game (Flatpak with AppImage fallback)
 - **WinBoat** - Run Windows apps on Linux (AppImage + FreeRDP)
+- **ProtonUp-Qt** - GE-Proton / Wine-GE version manager (Flatpak)
+- **MangoHud** - In-game FPS, CPU and GPU overlay
 - **GameMode** - Performance optimization
 - **DXVK** - Environment variables and DirectX to Vulkan compatibility
 
-### 🎵 **Multimedia**
+### 🎵 **Multimedia & Communication**
 - **Spotify** - Music streaming (Flatpak)
 - **yt-dlp** - Video download (pip with Zypper fallback)
+- **OBS Studio** - Recording and streaming (optional, Flatpak)
+- **Discord** - Dev/gaming communication (optional, Flatpak)
 
 ### 🛠️ **Tools & Drivers**
 - **AnyDesk** - Remote access (Flatpak)
@@ -63,7 +69,8 @@ Automated script for installing essential programs on openSUSE, including compil
 
 ### 🔒 **Security & OSINT**
 - **Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng**
-- **SQLMap, Nikto, Hashcat, Gobuster, ffuf**
+- **SQLMap, Nikto, Hashcat, Gobuster, ffuf, Subfinder, Nuclei**
+- **Tor + Proxychains (optional), ExifTool**
 - **SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, PhoneInfoga, Maigret, Holehe**
 
 ## 🚀 How to Use
@@ -73,6 +80,14 @@ Automated script for installing essential programs on openSUSE, including compil
 git clone https://github.com/xJCPMSx/linux-install-scripts.git
 cd linux-install-scripts
 ./auto-install.sh
+
+# Ready-to-use profiles and simulation (--dry-run)
+./auto-install.sh --profile dev-ai --dry-run
+./auto-install.sh --profile gaming
+
+# Diagnostics / auto-repair and backup
+./auto-install.sh --doctor --fix
+./auto-install.sh --backup create
 ```
 
 ### **🖥️ Graphical Interface:**
@@ -87,14 +102,17 @@ chmod +x install-programs-opensuse.sh
 ./install-programs-opensuse.sh
 
 # Useful openSUSE script options
-./install-programs-opensuse.sh --test   # Test repositories without installing
-./install-programs-opensuse.sh --help   # Show help
+./install-programs-opensuse.sh --test             # Test repositories without installing
+./install-programs-opensuse.sh --dry-run          # Simulate without modifying the system
+./install-programs-opensuse.sh --profile dev-ai   # Apply predefined profile
+./install-programs-opensuse.sh --help             # Show help
 ```
 
 ### **🗑️ Uninstallation:**
 ```bash
-# In project root
+# In project root (full or selective)
 ./uninstall.sh
+./uninstall.sh --only osint,gaming
 ```
 
 ## 🐳 Docker and Docker Compose
@@ -123,6 +141,8 @@ docker run hello-world
 - **Swap with zram (`zstd`)** and idempotent `sysctl` files in `/etc/sysctl.d/`
 - **KDE Plasma (`optimize_kde`)** - Disables KDE Wallet, optimizes KWin/Qt and Flatpak permissions when KDE is detected
 - **System** - Enables `fstrim.timer` (TRIM for SSDs), sets `GRUB_TIMEOUT=3` and disables unnecessary services (`bluetooth`, `cups`, `avahi-daemon`)
+- **Optional basic firewall (`CONFIGURE_FIREWALL`)** - Enables and configures `firewalld` (`public` default zone)
+- **Structured final summary** - Lists installed, skipped and failed items with log saved in `/tmp/`
 
 ### **💡 Additional Settings:**
 ```bash
@@ -314,6 +334,17 @@ INSTALL_FUN_TOOLS=true
 INSTALL_ANTIGRAVITY=true
 INSTALL_OPENCODE=true
 INSTALL_CLAUDE_CODE=true
+INSTALL_GEMINI_CLI=true
+INSTALL_OLLAMA=false
+INSTALL_GH_CLI=true
+INSTALL_MODERN_CLI=true
+INSTALL_ZSH_STARSHIP=false
+INSTALL_UV=true
+INSTALL_LAZYTOOLS=true
+INSTALL_PROTONUP_QT=true
+INSTALL_MANGOHUD=true
+INSTALL_OBS_STUDIO=false
+INSTALL_DISCORD=false
 
 [GAMING]
 INSTALL_WINBOAT=true
@@ -321,9 +352,13 @@ ENABLE_GAMEMODE=true
 
 [SECURITY]
 INSTALL_SECURITY_TOOLS=true
+INSTALL_TOR_PROXYCHAINS=false
+INSTALL_SUBFINDER=true
+INSTALL_NUCLEI=true
 
 [OSINT]
 INSTALL_OSINT_TOOLS=true
+INSTALL_EXIFTOOL=true
 
 [SYSTEM_OPTIMIZATIONS]
 ENABLE_TRIM=true
@@ -331,6 +366,7 @@ OPTIMIZE_SWAP=true
 ENABLE_ZRAM=true
 DISABLE_UNNECESSARY_SERVICES=true
 OPTIMIZE_BOOT_TIME=true
+CONFIGURE_FIREWALL=false
 
 [GAMING_OPTIMIZATIONS]
 ENABLE_GAMING_OPTIMIZATIONS=true

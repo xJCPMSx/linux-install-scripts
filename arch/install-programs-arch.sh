@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run|-n) DRY_RUN=true ;;
         --profile|-p)
-            INSTALL_PROFILE="${2:-}"
+            export INSTALL_PROFILE="${2:-}"
             shift || true
             ;;
         --help|-h)

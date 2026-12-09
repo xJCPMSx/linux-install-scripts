@@ -4,7 +4,7 @@
 [![Leap](https://img.shields.io/badge/Leap-15.3+-green.svg)](https://www.opensuse.org/)
 [![Tumbleweed](https://img.shields.io/badge/Tumbleweed-Supported-blue.svg)](https://www.opensuse.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
+[![Version](https://img.shields.io/badge/Version-1.2--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
 
@@ -22,16 +22,18 @@ Script automatizado para instalação de programas essenciais no openSUSE, inclu
 
 ## 🎯 Programas Instalados
 
-### 🤖 **Ferramentas de IA (Novas na v1.1-stable)**
+### 🤖 **Ferramentas de IA**
 - **Antigravity** - CLI oficial de IA do Google (script oficial `agy`)
-- **OpenCode** - CLI de desenvolvimento via npm (`opencode`)
+- **OpenCode** - CLI de desenvolvimento via npm (`opencode-ai`)
 - **Claude Code** - CLI oficial da Anthropic via npm (`@anthropic-ai/claude-code`)
+- **Gemini CLI** - CLI oficial do Google Gemini via npm (`@google/gemini-cli`)
+- **Ollama** - Execução local de LLMs (opcional, `INSTALL_OLLAMA=false` por padrão)
 
 ### 🔧 **Ferramentas de Desenvolvimento**
 - **Compiladores:** GCC, G++, Make, CMake, Ninja, Meson
 - **Dependências de desenvolvimento:** `glib2-devel`, `libgusb-devel`, `gobject-introspection-devel`, `cairo-devel`, `libopenssl-devel`, `libgudev-1_0-devel`, `gtk-doc`
-- **Linguagens:** Java (OpenJDK com fallback 21→17→11), Node.js, npm, Python3
-- **Controle de Versão:** Git
+- **Linguagens:** Java (OpenJDK com fallback 21→17→11), Node.js, npm, Python3, **uv** (gerenciador Python rápido)
+- **Produtividade CLI:** Git, **GitHub CLI (`gh`)**, **CLI Moderna** (`ripgrep`, `fd`, `fzf`, `bat`, `btop`, `jq`, `tmux`), **lazygit & lazydocker**, **Zsh + Starship** (opcional)
 - **Editores:** VSCode (repositório oficial Microsoft/Zypper + extensões), Cursor (AppImage extraído em `~/Applications/cursor/`)
 
 ### 🌐 **Navegadores**
@@ -45,12 +47,16 @@ Script automatizado para instalação de programas essenciais no openSUSE, inclu
 - **Heroic Games Launcher** - Cliente Epic Games e GOG (Flatpak)
 - **Osu!** - Jogo de ritmo (Flatpak com fallback para AppImage)
 - **WinBoat** - Executa aplicativos Windows no Linux (AppImage + FreeRDP)
+- **ProtonUp-Qt** - Gerenciador de versões GE-Proton / Wine-GE (Flatpak)
+- **MangoHud** - Overlay de FPS, CPU e GPU em jogos
 - **GameMode** - Otimização de performance
 - **DXVK** - Variáveis de ambiente e compatibilidade DirectX para Vulkan
 
-### 🎵 **Multimídia**
+### 🎵 **Multimídia & Comunicação**
 - **Spotify** - Streaming de música (Flatpak)
 - **yt-dlp** - Download de vídeos (pip com fallback para Zypper)
+- **OBS Studio** - Gravação e streaming (opcional, Flatpak)
+- **Discord** - Comunicação para dev/gaming (opcional, Flatpak)
 
 ### 🛠️ **Ferramentas & Drivers**
 - **AnyDesk** - Acesso remoto (Flatpak)
@@ -63,7 +69,8 @@ Script automatizado para instalação de programas essenciais no openSUSE, inclu
 
 ### 🔒 **Segurança & OSINT**
 - **Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng**
-- **SQLMap, Nikto, Hashcat, Gobuster, ffuf**
+- **SQLMap, Nikto, Hashcat, Gobuster, ffuf, Subfinder, Nuclei**
+- **Tor + Proxychains (opcional), ExifTool**
 - **SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, PhoneInfoga, Maigret, Holehe**
 
 ## 🚀 Como Usar
@@ -73,6 +80,14 @@ Script automatizado para instalação de programas essenciais no openSUSE, inclu
 git clone https://github.com/xJCPMSx/linux-install-scripts.git
 cd linux-install-scripts
 ./auto-install.sh
+
+# Perfis prontos e simulação (--dry-run)
+./auto-install.sh --profile dev-ai --dry-run
+./auto-install.sh --profile gaming
+
+# Diagnóstico / auto-reparo e backup
+./auto-install.sh --doctor --fix
+./auto-install.sh --backup create
 ```
 
 ### **🖥️ Interface Gráfica:**
@@ -87,14 +102,17 @@ chmod +x install-programs-opensuse.sh
 ./install-programs-opensuse.sh
 
 # Opções úteis do script openSUSE
-./install-programs-opensuse.sh --test   # Testar repositórios sem instalar
-./install-programs-opensuse.sh --help   # Mostrar ajuda
+./install-programs-opensuse.sh --test             # Testar repositórios sem instalar
+./install-programs-opensuse.sh --dry-run          # Simular sem modificar o sistema
+./install-programs-opensuse.sh --profile dev-ai   # Aplicar perfil predefinido
+./install-programs-opensuse.sh --help             # Mostrar ajuda
 ```
 
 ### **🗑️ Desinstalação:**
 ```bash
-# Na raiz do projeto
+# Na raiz do projeto (completa ou seletiva)
 ./uninstall.sh
+./uninstall.sh --only osint,gaming
 ```
 
 ## 🐳 Docker e Docker Compose
@@ -123,6 +141,8 @@ docker run hello-world
 - **Swap com zram (`zstd`)** e arquivos `sysctl` idempotentes em `/etc/sysctl.d/`
 - **KDE Plasma (`optimize_kde`)** - Desativa KDE Wallet, otimiza KWin/Qt e permissões do Flatpak quando KDE é detectado
 - **Sistema** - Habilita `fstrim.timer` (TRIM para SSD), ajusta `GRUB_TIMEOUT=3` e desabilita serviços desnecessários (`bluetooth`, `cups`, `avahi-daemon`)
+- **Firewall básico opcional (`CONFIGURE_FIREWALL`)** - Habilita e configura `firewalld` (zona padrão `public`)
+- **Resumo final estruturado** - Lista itens instalados, pulados e falhas com log salvo em `/tmp/`
 
 ### **💡 Configurações Adicionais:**
 ```bash
@@ -314,6 +334,17 @@ INSTALL_FUN_TOOLS=true
 INSTALL_ANTIGRAVITY=true
 INSTALL_OPENCODE=true
 INSTALL_CLAUDE_CODE=true
+INSTALL_GEMINI_CLI=true
+INSTALL_OLLAMA=false
+INSTALL_GH_CLI=true
+INSTALL_MODERN_CLI=true
+INSTALL_ZSH_STARSHIP=false
+INSTALL_UV=true
+INSTALL_LAZYTOOLS=true
+INSTALL_PROTONUP_QT=true
+INSTALL_MANGOHUD=true
+INSTALL_OBS_STUDIO=false
+INSTALL_DISCORD=false
 
 [GAMING]
 INSTALL_WINBOAT=true
@@ -321,9 +352,13 @@ ENABLE_GAMEMODE=true
 
 [SECURITY]
 INSTALL_SECURITY_TOOLS=true
+INSTALL_TOR_PROXYCHAINS=false
+INSTALL_SUBFINDER=true
+INSTALL_NUCLEI=true
 
 [OSINT]
 INSTALL_OSINT_TOOLS=true
+INSTALL_EXIFTOOL=true
 
 [SYSTEM_OPTIMIZATIONS]
 ENABLE_TRIM=true
@@ -331,6 +366,7 @@ OPTIMIZE_SWAP=true
 ENABLE_ZRAM=true
 DISABLE_UNNECESSARY_SERVICES=true
 OPTIMIZE_BOOT_TIME=true
+CONFIGURE_FIREWALL=false
 
 [GAMING_OPTIMIZATIONS]
 ENABLE_GAMING_OPTIMIZATIONS=true

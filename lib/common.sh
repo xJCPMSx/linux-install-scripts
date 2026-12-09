@@ -513,8 +513,10 @@ install_starship_common() {
         fi
     fi
     if command -v starship &> /dev/null; then
+        # shellcheck disable=SC2016
         add_to_bashrc 'eval "$(starship init bash)"'
         if [ -f "$HOME/.zshrc" ] && ! grep -q 'starship init zsh' "$HOME/.zshrc" 2>/dev/null; then
+            # shellcheck disable=SC2016
             echo 'eval "$(starship init zsh)"' >> "$HOME/.zshrc"
         fi
     fi
@@ -574,7 +576,7 @@ install_flatpak_app_common() {
     if ! command -v flatpak &> /dev/null; then
         echo "⚠️  Flatpak não disponível para instalar $label"
         record_failed "$label"
-        return 1
+        return 0
     fi
     if flatpak list --user 2>/dev/null | grep -q "$app_id" || sudo flatpak list 2>/dev/null | grep -q "$app_id"; then
         echo "✓ $label já está instalado (Flatpak)"
@@ -613,75 +615,3 @@ install_extra_gaming_media_common() {
     fi
 }
 
-# ============================================
-# Wrapper do Sherlock (compatibilidade --output / --folderoutput na v0.16+)
-# ============================================
-configure_sherlock_wrapper_common() {
-    local sherlock_dir="$HOME/osint-tools/sherlock"
-    if [ ! -x "$sherlock_dir/venv/bin/sherlock" ]; then
-        return 1
-    fi
-
-    cat > "$sherlock_dir/sherlock-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-
-# Sherlock v0.16+ exige --txt para gravar arquivos com --output/-o (ou --folderoutput/-fo sem --csv/--xlsx)
-has_output=false
-has_folderoutput=false
-has_txt=false
-has_no_txt=false
-has_other_format=false
-skip_next=false
-
-for arg in "$@"; do
-    if [ "$skip_next" = true ]; then
-        skip_next=false
-        continue
-    fi
-    case "$arg" in
-        --)
-            break
-            ;;
-        --site|--proxy|-p|--json|-j|--timeout)
-            skip_next=true
-            ;;
-        -o|--output)
-            has_output=true
-            skip_next=true
-            ;;
-        --output=*|-o*)
-            has_output=true
-            ;;
-        -fo|--folderoutput)
-            has_folderoutput=true
-            skip_next=true
-            ;;
-        --folderoutput=*|-fo*)
-            has_folderoutput=true
-            ;;
-        --txt)
-            has_txt=true
-            ;;
-        --no-txt)
-            has_no_txt=true
-            ;;
-        --csv|--xlsx)
-            has_other_format=true
-            ;;
-    esac
-done
-
-if [ "$has_txt" = false ] && [ "$has_no_txt" = false ]; then
-    if [ "$has_output" = true ] || { [ "$has_folderoutput" = true ] && [ "$has_other_format" = false ]; }; then
-        exec "$SCRIPT_DIR/venv/bin/sherlock" --txt "$@"
-    fi
-fi
-
-exec "$SCRIPT_DIR/venv/bin/sherlock" "$@"
-EOF
-
-    chmod +x "$sherlock_dir/sherlock-run.sh"
-    mkdir -p "$HOME/.local/bin"
-    ln -sf "$sherlock_dir/sherlock-run.sh" "$HOME/.local/bin/sherlock"
-}

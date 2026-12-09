@@ -34,20 +34,21 @@ show_help() {
 
 prune_backups() {
     mkdir -p "$BACKUP_DIR"
-    local count
-    count=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "backup-*" 2>/dev/null | wc -l)
-    if [ "$count" -gt "$KEEP_BACKUPS" ]; then
-        local to_remove
-        to_remove=$((count - KEEP_BACKUPS))
-        echo "🧹 Removendo $to_remove backup(s) antigo(s) (mantendo os últimos $KEEP_BACKUPS)..."
+    local dirs=()
+    mapfile -t dirs < <(
         find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "backup-*" -printf '%T@ %p\n' 2>/dev/null \
             | sort -n \
-            | head -n "$to_remove" \
-            | cut -d' ' -f2- \
-            | while IFS= read -r dir; do
-                rm -rf "$dir"
-                echo "   ✓ Removido: $(basename "$dir")"
-            done
+            | cut -d' ' -f2-
+    )
+    local count="${#dirs[@]}"
+    if [ "$count" -gt "$KEEP_BACKUPS" ]; then
+        local to_remove=$((count - KEEP_BACKUPS))
+        echo "🧹 Removendo $to_remove backup(s) antigo(s) (mantendo os últimos $KEEP_BACKUPS)..."
+        local i
+        for ((i = 0; i < to_remove; i++)); do
+            rm -rf "${dirs[$i]}"
+            echo "   ✓ Removido: $(basename "${dirs[$i]}")"
+        done
     fi
 }
 

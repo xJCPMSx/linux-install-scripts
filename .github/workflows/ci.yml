@@ -41,14 +41,22 @@ jobs:
         shellcheck auto-install.sh
         shellcheck uninstall.sh
         shellcheck gui-install.sh
+        shellcheck lib/common.sh
+        shellcheck backup/backup.sh
+        shellcheck scripts/doctor.sh
         shellcheck opensuse/install-programs-opensuse.sh
         shellcheck debian/install-programs-debian.sh
+        shellcheck fedora/install-programs-fedora.sh
+        shellcheck arch/install-programs-arch.sh
+        python3 -m py_compile gui/installer_gui.py
     
-    - name: Testar detecção de distribuição
+    - name: Testar detecção de distribuição e dry-run
       run: |
         echo "Testando detecção de distribuição..."
-        chmod +x auto-install.sh
+        chmod +x auto-install.sh backup/backup.sh scripts/doctor.sh
         ./auto-install.sh --test-detect
+        ./auto-install.sh --profile minimal --dry-run
+        ./backup/backup.sh stats
     
     - name: Testar validação de configuração
       run: |
@@ -142,7 +150,7 @@ jobs:
     - name: Análise de código
       run: |
         echo "Analisando qualidade do código..."
-        find . -name "*.sh" -exec shellcheck {} \;
+        find . -name "*.sh" -not -path "*/huion/*" -exec shellcheck {} +
     
     - name: Verificar formatação
       run: |

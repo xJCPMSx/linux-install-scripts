@@ -3,7 +3,7 @@
 [![Debian](https://img.shields.io/badge/Debian-11%20%7C%2012%20%7C%2013-A80030?style=flat&logo=debian)](https://www.debian.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?style=flat&logo=ubuntu)](https://ubuntu.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
+[![Version](https://img.shields.io/badge/Version-1.2--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
 
@@ -26,15 +26,18 @@ Script automatizado para instalação de programas essenciais em sistemas basead
 
 ## 🎯 Programas Instalados
 
-### 🤖 **Ferramentas de IA (Novas na v1.1-stable)**
+### 🤖 **Ferramentas de IA**
 - **Antigravity** - CLI oficial de IA do Google (via repositório APT oficial)
 - **Claude Code** - CLI oficial da Anthropic via npm (`@anthropic-ai/claude-code`)
+- **OpenCode** - CLI de IA open-source via npm (`opencode-ai`)
+- **Gemini CLI** - CLI oficial do Google Gemini via npm (`@google/gemini-cli`)
+- **Ollama** - Execução local de LLMs (opcional, `INSTALL_OLLAMA=false` por padrão)
 
 ### 🔧 **Ferramentas de Desenvolvimento**
 - **Compiladores:** GCC, G++, Make, CMake, Ninja, build-essential
 - **Dependências de desenvolvimento:** `libglib2.0-dev`, `libcairo2-dev`, `libssl-dev`, `libgusb-dev`, `libgirepository1.0-dev`, `libgudev-1.0-dev`, `gtk-doc-tools`
-- **Linguagens:** Java (OpenJDK com fallback automático 11→17→21→25→default), Node.js, npm, Python3, pip
-- **Controle de Versão:** Git
+- **Linguagens:** Java (OpenJDK com fallback automático 11→17→21→25→default), Node.js, npm, Python3, pip, **uv** (gerenciador Python rápido)
+- **Produtividade CLI:** Git, **GitHub CLI (`gh`)**, **CLI Moderna** (`ripgrep`, `fd-find`, `fzf`, `bat`, `btop`, `jq`, `tmux`), **lazygit & lazydocker**, **Zsh + Starship** (opcional)
 - **Editores:** VSCode (via Flatpak), Cursor (pacote `.deb` oficial - Editor com IA)
 
 ### 🌐 **Navegadores**
@@ -48,13 +51,17 @@ Script automatizado para instalação de programas essenciais em sistemas basead
 - **Heroic Games Launcher** - Cliente para Epic Games Store e GOG (Flatpak)
 - **Osu!** - Jogo de ritmo (Flatpak com fallback para AppImage)
 - **WinBoat** - Executa aplicativos Windows no Linux (AppImage)
+- **ProtonUp-Qt** - Gerenciador de versões GE-Proton / Wine-GE (Flatpak)
+- **MangoHud** - Overlay de FPS, CPU e GPU em jogos
 - **GameMode** - Otimização de performance para jogos
 - **DXVK** - Variáveis de ambiente e compatibilidade DirectX para Vulkan
 - **Vulkan** - API gráfica moderna (retrocompatível com Debian 11/12)
 
-### 🎵 **Multimídia**
+### 🎵 **Multimídia & Comunicação**
 - **Spotify** - Streaming de música (Flatpak; detecta instalações prévias via Flatpak/APT/Snap)
 - **yt-dlp** - Download de vídeos (via pip com fallback para APT)
+- **OBS Studio** - Gravação e streaming (opcional, Flatpak)
+- **Discord** - Comunicação para dev/gaming (opcional, Flatpak)
 
 ### 🛠️ **Ferramentas & Drivers**
 - **AnyDesk** - Acesso remoto (Flatpak)
@@ -76,6 +83,9 @@ Script automatizado para instalação de programas essenciais em sistemas basead
 - **Hashcat** - Quebra de hash
 - **Gobuster** - Directory/DNS bruteforce (Go, linkado em `~/.local/bin`)
 - **ffuf** - Fuzzing web (Go, linkado em `~/.local/bin`)
+- **Subfinder & Nuclei** - Enumeração de subdomínios e scanner de vulnerabilidades (ProjectDiscovery via Go, linkados em `~/.local/bin`)
+- **Tor + Proxychains** - Roteamento anônimo (opcional)
+- **ExifTool** - Inspeção de metadados de arquivos/imagens
 - **SpiderFoot** - Automação OSINT
 - **Sherlock** - Busca de username em redes sociais
 - **theHarvester** - Coleta de emails e informações
@@ -95,11 +105,19 @@ cd linux-install-scripts
 
 # Detecção automática (executa script do Debian/Ubuntu)
 ./auto-install.sh
+
+# Perfis prontos e simulação (--dry-run)
+./auto-install.sh --profile dev-ai --dry-run
+./auto-install.sh --profile gaming
+
+# Diagnóstico / auto-reparo e backup
+./auto-install.sh --doctor --fix
+./auto-install.sh --backup create
 ```
 
 ### **🖥️ Interface Gráfica:**
 ```bash
-# Interface gráfica interativa
+# Interface gráfica interativa (GTK 3 + fallback Zenity/KDialog)
 ./gui-install.sh
 ```
 
@@ -109,6 +127,11 @@ cd linux-install-scripts
 cd debian
 chmod +x install-programs-debian.sh
 ./install-programs-debian.sh
+
+# Opções úteis do script Debian/Ubuntu
+./install-programs-debian.sh --dry-run                # Simular sem modificar o sistema
+./install-programs-debian.sh --profile dev-ai         # Aplicar perfil predefinido
+./install-programs-debian.sh --help                   # Mostrar ajuda
 ```
 
 ## 📋 Pré-requisitos
@@ -141,26 +164,36 @@ chmod +x install-programs-debian.sh
 - ✅ **Otimizações de KDE Plasma** (desativa KDE Wallet, configura KWin/Qt/Flatpak quando KDE é detectado)
 - ✅ **Habilitar TRIM** automaticamente para SSDs e ajustar `GRUB_TIMEOUT=3`
 - ✅ **Desabilitar serviços desnecessários** (bluetooth, cups, avahi-daemon)
+- ✅ **Firewall básico opcional (`CONFIGURE_FIREWALL`)** com `ufw` (deny incoming / allow outgoing)
+- ✅ **Resumo final estruturado** (instalados, pulados, falhas) + logs em `/tmp/`
 
 ## 🗂️ Estrutura do Projeto
 
 ```
 .
-├── auto-install.sh           # Detecção automática de distribuição
-├── CHANGELOG.md              # Histórico de versões
+├── arch/
+│   └── install-programs-arch.sh    # Script para Arch Linux e derivados
+├── auto-install.sh                 # Detecção automática, perfis CLI, --dry-run, --doctor, --backup
+├── backup/
+│   └── backup.sh                   # Snapshot e restauração de configs e listas de pacotes
+├── CHANGELOG.md                    # Histórico de versões
 ├── config/
-│   └── config.conf           # Configurações personalizáveis
+│   └── config.conf                 # Configurações personalizáveis
 ├── debian/
-│   ├── huion/                # Driver oficial da Huion
+│   ├── huion/                      # Driver oficial da Huion
 │   ├── install-programs-debian.sh
 │   ├── README-EN.md
 │   └── README.md
 ├── docker/
 │   ├── docker-compose.yml
 │   └── Dockerfile
+├── fedora/
+│   └── install-programs-fedora.sh  # Script para Fedora e derivados
 ├── gui/
-│   └── installer_gui.py      # Interface gráfica moderna GTK 3
-├── gui-install.sh            # Launcher GUI (GTK 3 + fallback Zenity / KDialog)
+│   └── installer_gui.py            # Interface gráfica moderna GTK 3
+├── gui-install.sh                  # Launcher GUI (GTK 3 + fallback Zenity / KDialog)
+├── lib/
+│   └── common.sh                   # Biblioteca compartilhada (perfis, dry-run, resumo, helpers)
 ├── LICENSE
 ├── opensuse/
 │   ├── huion/
@@ -169,7 +202,9 @@ chmod +x install-programs-debian.sh
 │   └── README.md
 ├── README-EN.md
 ├── README.md
-└── uninstall.sh              # Script de desinstalação
+├── scripts/
+│   └── doctor.sh                   # Diagnóstico e auto-reparo (--fix)
+└── uninstall.sh                    # Desinstalação completa ou seletiva (--only)
 ```
 
 ## 🐳 Docker e Docker Compose
@@ -535,6 +570,18 @@ INSTALL_YTDLP=true
 INSTALL_FUN_TOOLS=true
 INSTALL_ANTIGRAVITY=true
 INSTALL_CLAUDE_CODE=true
+INSTALL_OPENCODE=true
+INSTALL_GEMINI_CLI=true
+INSTALL_OLLAMA=false
+INSTALL_GH_CLI=true
+INSTALL_MODERN_CLI=true
+INSTALL_ZSH_STARSHIP=false
+INSTALL_UV=true
+INSTALL_LAZYTOOLS=true
+INSTALL_PROTONUP_QT=true
+INSTALL_MANGOHUD=true
+INSTALL_OBS_STUDIO=false
+INSTALL_DISCORD=false
 
 [GAMING]
 INSTALL_WINBOAT=true
@@ -542,9 +589,13 @@ ENABLE_GAMEMODE=true
 
 [SECURITY]
 INSTALL_SECURITY_TOOLS=true
+INSTALL_TOR_PROXYCHAINS=false
+INSTALL_SUBFINDER=true
+INSTALL_NUCLEI=true
 
 [OSINT]
 INSTALL_OSINT_TOOLS=true
+INSTALL_EXIFTOOL=true
 
 [SYSTEM_OPTIMIZATIONS]
 ENABLE_TRIM=true
@@ -552,6 +603,7 @@ OPTIMIZE_SWAP=true
 ENABLE_ZRAM=true
 DISABLE_UNNECESSARY_SERVICES=true
 OPTIMIZE_BOOT_TIME=true
+CONFIGURE_FIREWALL=false
 ```
 
 Depois execute:
@@ -561,12 +613,13 @@ Depois execute:
 
 ## 🗑️ Desinstalação
 
-Para remover todos os programas instalados:
+Para remover todos os programas instalados ou apenas categorias específicas:
 
 ```bash
 # Na raiz do projeto
 cd ..
 ./uninstall.sh
+./uninstall.sh --only osint,gaming
 ```
 
 ## 📝 Notas Importantes

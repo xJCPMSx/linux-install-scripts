@@ -449,7 +449,7 @@ while [ $# -gt 0 ]; do
             DRY_RUN=true
             ;;
         --profile|-p)
-            INSTALL_PROFILE="${2:-}"
+            export INSTALL_PROFILE="${2:-}"
             shift || true
             ;;
         --help|-h)
@@ -1841,7 +1841,7 @@ else
         if git clone https://github.com/sullo/nikto.git /tmp/nikto-temp 2>/dev/null; then
             # Copiar para local apropriado
             mkdir -p "$HOME/.local/share/nikto"
-            cp -r /tmp/nikto-temp/program/* "$HOME/.local/share/nikto/"
+            cp -R /tmp/nikto-temp/program/* "$HOME/.local/share/nikto/"
             
             # Criar link simbólico
             ln -sf "$HOME/.local/share/nikto/nikto.pl" "$HOME/.local/bin/nikto"
