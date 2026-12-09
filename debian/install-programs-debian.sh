@@ -9,11 +9,11 @@
 # ============================================
 export DEBIAN_FRONTEND=noninteractive
 
-echo "🚀 Script de Instalação Automática - Debian/Ubuntu v1.1-stable"
+echo "🚀 Script de Instalação Automática - Debian/Ubuntu v1.2-stable"
 echo "============================================================"
 echo "📅 Data: $(date)"
 echo "🐧 Sistema: $(lsb_release -d | cut -f2)"
-echo "🔧 Versão: 1.1-stable (Versão estável)"
+echo "🔧 Versão: 1.2-stable (Versão estável)"
 echo ""
 
 # Nao usar set -e: check_success() gerencia falhas gracefulmente
@@ -45,66 +45,24 @@ apt_upgrade() {
         upgrade
 }
 
-# Cores para output
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-# Variável global para .bashrc (evita SC2034)
-BASHRC="${HOME}/.bashrc"
-
-# Remove de /etc/sysctl.conf as linhas que versões antigas deste script
-# acrescentavam repetidamente com 'tee -a'. Agora usamos /etc/sysctl.d/.
-clean_legacy_sysctl() {
-    [ -f /etc/sysctl.conf ] || return 0
-    if grep -qE '^vm\.(swappiness|vfs_cache_pressure|dirty_ratio|dirty_background_ratio)=' /etc/sysctl.conf; then
-        sudo cp /etc/sysctl.conf "/etc/sysctl.conf.bak-$(date +%F)"
-        sudo sed -i -E '/^vm\.(swappiness|vfs_cache_pressure|dirty_ratio|dirty_background_ratio)=(10|50|15|5)$/d' /etc/sysctl.conf
-    fi
-}
-
-# Função para adicionar variáveis ao .bashrc sem duplicação (evita SC2129)
-add_to_bashrc() {
-    local line="$1"
-    if ! grep -qxF "$line" "$BASHRC" 2>/dev/null; then
-        echo "$line" >> "$BASHRC"
-    fi
-}
-
-# Função para corrigir prefix do npm (evita erro "config prefix cannot be changed")
-fix_npm_prefix() {
-    if [ -f "$HOME/.npmrc" ]; then
-        sed -i '/^prefix=/d' "$HOME/.npmrc" 2>/dev/null || true
-    fi
-    unset npm_config_prefix 2>/dev/null || true
-    export NPM_CONFIG_PREFIX="" 2>/dev/null || true
-}
+# Carregar biblioteca compartilhada
+SCRIPT_BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "$SCRIPT_BASE_DIR/../lib/common.sh"
 
 # Função para carregar configurações do config.conf
 load_config() {
-    local script_dir
-    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    local config_file="$script_dir/../config/config.conf"
-    if [ ! -f "$config_file" ] && [ -f "config/config.conf" ]; then
-        config_file="config/config.conf"
-    fi
-    if [ -f "$config_file" ]; then
-        # shellcheck source=/dev/null
-        source <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$config_file") 2>/dev/null || true
-        echo "✓ Configurações carregadas de $config_file"
-    else
-        echo "⚠️  Arquivo de configuração não encontrado: $config_file"
-        echo "   Usando configurações padrão"
-    fi
+    load_common_config
 }
 
 # Função para verificar sucesso
 check_success() {
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✓ $1 instalado com sucesso${NC}"
+        record_installed "$1"
     else
         echo -e "${YELLOW}⚠️  $1 - continuando execução${NC}"
+        record_failed "$1"
     fi
 }
 
@@ -217,6 +175,13 @@ EOF
         echo "✓ Serviços desnecessários desabilitados"
     fi
     
+    if [ "${CONFIGURE_FIREWALL:-true}" = "true" ]; then
+        if ! command -v ufw &> /dev/null; then
+            apt_install ufw || true
+        fi
+        configure_firewall_common ufw
+    fi
+
     if [ "${OPTIMIZE_BOOT_TIME:-true}" = "true" ]; then
         echo "   Otimizando tempo de boot..."
         
@@ -477,9 +442,27 @@ limpar_repositorios() {
     echo "✅ Limpeza de repositórios concluída!"
 }
 
+# Processar argumentos CLI
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run|-n)
+            DRY_RUN=true
+            ;;
+        --profile|-p)
+            INSTALL_PROFILE="${2:-}"
+            shift || true
+            ;;
+        --help|-h)
+            echo "Uso: $0 [--dry-run] [--profile <full|dev-ai|gaming|sec-osint|minimal>]"
+            exit 0
+            ;;
+    esac
+    shift || true
+done
+
 echo -e "${BLUE}=========================================="
 echo "Script de Instalação Automática - Debian/Ubuntu"
-echo "==========================================${NC}"
+echo -e "==========================================${NC}"
 
 # Verificar se está rodando como root
 if [ "$EUID" -eq 0 ]; then
@@ -490,6 +473,14 @@ fi
 # Verificações Iniciais
 # ============================================
 load_config
+
+if [ "$DRY_RUN" = "true" ]; then
+    print_dry_run_plan "Debian/Ubuntu"
+    exit 0
+fi
+
+init_logging "install-debian"
+run_auto_backup
 
 # Verificar se apt-get existe
 if ! command -v apt-get &> /dev/null; then
@@ -1272,8 +1263,55 @@ else
     echo "⚠️ Instalação de Claude Code desabilitada no config.conf"
 fi
 
+# OpenCode CLI, Gemini CLI e Ollama (via lib/common.sh)
+install_opencode_cli_common
+install_gemini_cli_common
+install_ollama_common
+
 echo ""
 echo "✓ Ferramentas de IA instaladas com sucesso!"
+
+# ============================================
+# TERMINAL & PRODUTIVIDADE DEV
+# ============================================
+if [ "${INSTALL_GH_CLI:-true}" = "true" ]; then
+    echo "Instalando GitHub CLI (gh)..."
+    if command -v gh &> /dev/null; then
+        echo "✓ GitHub CLI já está instalado"
+        record_skipped "GitHub CLI"
+    else
+        apt_install gh
+        check_success "GitHub CLI"
+    fi
+fi
+
+if [ "${INSTALL_MODERN_CLI:-true}" = "true" ]; then
+    echo "Instalando utilitários modernos de terminal (ripgrep, fd, fzf, bat, btop, jq, tmux)..."
+    apt_install ripgrep fd-find fzf bat btop jq tmux
+    ensure_local_bin_path
+    if command -v fdfind &> /dev/null && ! command -v fd &> /dev/null; then
+        ln -sf "$(command -v fdfind)" "$HOME/.local/bin/fd"
+    fi
+    if command -v batcat &> /dev/null && ! command -v bat &> /dev/null; then
+        ln -sf "$(command -v batcat)" "$HOME/.local/bin/bat"
+    fi
+    check_success "Utilitários Modernos de Terminal"
+fi
+
+if [ "${INSTALL_ZSH_STARSHIP:-false}" = "true" ]; then
+    if ! command -v zsh &> /dev/null; then
+        apt_install zsh
+    fi
+    install_starship_common
+fi
+
+install_uv_common
+if [ "${INSTALL_LAZYTOOLS:-true}" = "true" ]; then
+    if ! command -v go &> /dev/null; then
+        apt_install golang-go
+    fi
+    install_lazytools_common
+fi
 
 # Osu! (Jogo de ritmo)
 if [ "${INSTALL_OSU:-true}" = "true" ]; then
@@ -1513,6 +1551,19 @@ EOF
     fi
 fi
 fi
+
+if [ "${INSTALL_MANGOHUD:-true}" = "true" ]; then
+    echo "Instalando MangoHud..."
+    if command -v mangohud &> /dev/null; then
+        echo "✓ MangoHud já está instalado"
+        record_skipped "MangoHud"
+    else
+        apt_install mangohud
+        check_success "MangoHud"
+    fi
+fi
+
+install_extra_gaming_media_common
 
 # Driver Oficial da Huion Tablet
 if [ "${INSTALL_HUION_DRIVER:-true}" = "true" ]; then
@@ -1868,6 +1919,24 @@ if [ -x "$HOME/go/bin/ffuf" ]; then
 fi
 fi
 
+if [ "${INSTALL_TOR_PROXYCHAINS:-true}" = "true" ]; then
+    echo "Instalando Tor e Proxychains4..."
+    if command -v tor &> /dev/null && command -v proxychains4 &> /dev/null; then
+        echo "✓ Tor e Proxychains4 já estão instalados"
+        record_skipped "Tor + Proxychains"
+    else
+        apt_install tor proxychains4
+        check_success "Tor + Proxychains"
+    fi
+fi
+
+if [ "${INSTALL_SUBFINDER:-true}" = "true" ] || [ "${INSTALL_NUCLEI:-true}" = "true" ]; then
+    if ! command -v go &> /dev/null; then
+        apt_install golang-go
+    fi
+    install_extra_go_security_common
+fi
+
 echo ""
 echo "✓ Ferramentas de Segurança instaladas com sucesso!"
 fi
@@ -1906,14 +1975,7 @@ else
     cd - > /dev/null || true
     check_success "Sherlock"
 fi
-if [ -x "$HOME/osint-tools/sherlock/venv/bin/sherlock" ]; then
-    cat > "$HOME/osint-tools/sherlock/sherlock-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-exec "$SCRIPT_DIR/venv/bin/sherlock" "$@"
-EOF
-    chmod +x "$HOME/osint-tools/sherlock/sherlock-run.sh"
-    ln -sf "$HOME/osint-tools/sherlock/venv/bin/sherlock" "$HOME/.local/bin/sherlock"
+if configure_sherlock_wrapper_common; then
     echo "   ✓ Comando global disponível: sherlock <username>"
 fi
 fi
@@ -2133,6 +2195,17 @@ else
     echo "   Holehe verifica se um email está registrado em mais de 120 sites"
     check_success "Holehe"
 fi
+fi
+
+if [ "${INSTALL_EXIFTOOL:-true}" = "true" ]; then
+    echo "Instalando ExifTool (metadados OSINT)..."
+    if command -v exiftool &> /dev/null; then
+        echo "✓ ExifTool já está instalado"
+        record_skipped "ExifTool"
+    else
+        apt_install libimage-exiftool-perl
+        check_success "ExifTool"
+    fi
 fi
 
 echo ""
@@ -2452,6 +2525,8 @@ optimize_system
 
 # Aplicar otimizações de jogos
 optimize_gaming
+
+print_final_summary
 
 echo "Recomendações:"
 echo "1. Reinicie o sistema para garantir que todos os drivers funcionem corretamente"

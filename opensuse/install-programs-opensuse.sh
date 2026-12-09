@@ -7,11 +7,11 @@
 
 set -e
 
-echo "🚀 Script de Instalação Automática - openSUSE v1.1-stable"
+echo "🚀 Script de Instalação Automática - openSUSE v1.2-stable"
 echo "======================================================"
 echo "📅 Data: $(date)"
 echo "🐧 Sistema: $(uname -s) $(uname -r)"
-echo "🔧 Versão: 1.1-stable (Versão estável)"
+echo "🔧 Versão: 1.2-stable (Versão estável)"
 echo ""
 
 # ============================================
@@ -27,61 +27,25 @@ ZYPPER_REFRESH="$ZYPPER refresh"
 ZYPPER_ADDREPO="$ZYPPER addrepo -n"
 ZYPPER_REMOVEREPO="$ZYPPER removerepo -n"
 
-# Variável global para .bashrc (evita SC2034)
-BASHRC="${HOME}/.bashrc"
-
-# Função para corrigir prefix do npm (evita erro "config prefix cannot be changed")
-fix_npm_prefix() {
-    if [ -f "$HOME/.npmrc" ]; then
-        sed -i '/^prefix=/d' "$HOME/.npmrc" 2>/dev/null || true
-    fi
-    unset npm_config_prefix 2>/dev/null || true
-    export NPM_CONFIG_PREFIX="" 2>/dev/null || true
-}
+# Carregar biblioteca compartilhada
+SCRIPT_BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
+source "$SCRIPT_BASE_DIR/../lib/common.sh"
 
 # Função para carregar configurações do config.conf
 load_config() {
-    local script_dir
-    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    local config_file="$script_dir/../config/config.conf"
-    if [ ! -f "$config_file" ] && [ -f "config/config.conf" ]; then
-        config_file="config/config.conf"
-    fi
-    if [ -f "$config_file" ]; then
-        # shellcheck source=/dev/null
-        source <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$config_file") 2>/dev/null || true
-        echo "✓ Configurações carregadas de $config_file"
-    else
-        echo "⚠️  Arquivo de configuração não encontrado: $config_file"
-        echo "   Usando configurações padrão"
-    fi
+    load_common_config
 }
 
 # Função para verificar se o comando foi executado com sucesso
 check_success() {
     if [ $? -eq 0 ]; then
         echo "✓ $1 instalado com sucesso"
+        record_installed "$1"
     else
         echo "✗ Erro ao instalar $1"
         echo "   Continuando com os próximos programas..."
-    fi
-}
-
-# Remove de /etc/sysctl.conf as linhas que versões antigas deste script
-# acrescentavam repetidamente com 'tee -a'. Agora usamos /etc/sysctl.d/.
-clean_legacy_sysctl() {
-    [ -f /etc/sysctl.conf ] || return 0
-    if grep -qE '^vm\.(swappiness|vfs_cache_pressure|dirty_ratio|dirty_background_ratio)=' /etc/sysctl.conf; then
-        sudo cp /etc/sysctl.conf "/etc/sysctl.conf.bak-$(date +%F)"
-        sudo sed -i -E '/^vm\.(swappiness|vfs_cache_pressure|dirty_ratio|dirty_background_ratio)=(10|50|15|5)$/d' /etc/sysctl.conf
-    fi
-}
-
-# Função para adicionar variáveis ao .bashrc sem duplicação (evita SC2129 e SC2034)
-add_to_bashrc() {
-    local line="$1"
-    if ! grep -qxF "$line" "$BASHRC" 2>/dev/null; then
-        echo "$line" >> "$BASHRC"
+        record_failed "$1"
     fi
 }
 
@@ -194,6 +158,13 @@ EOF
         echo "✓ Serviços desnecessários desabilitados"
     fi
     
+    if [ "${CONFIGURE_FIREWALL:-true}" = "true" ]; then
+        if ! command -v firewall-cmd &> /dev/null; then
+            $ZYPPER_IN firewalld || true
+        fi
+        configure_firewall_common firewalld
+    fi
+
     if [ "${OPTIMIZE_BOOT_TIME:-true}" = "true" ]; then
         echo "   Otimizando tempo de boot..."
         
@@ -493,26 +464,47 @@ test_repositories() {
 }
 
 # Verificar argumentos da linha de comando
-if [ "$1" = "--test" ] || [ "$1" = "-t" ]; then
-    test_repositories
-    exit 0
-fi
-
-if [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
-    echo "Uso: $0 [opções]"
-    echo ""
-    echo "Opções:"
-    echo "  --test, -t    Testar repositórios sem instalar"
-    echo "  --help, -h    Mostrar esta ajuda"
-    echo ""
-    echo "Sem argumentos: Executa instalação completa"
-    exit 0
-fi
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --test|-t)
+            test_repositories
+            exit 0
+            ;;
+        --dry-run|-n)
+            DRY_RUN=true
+            ;;
+        --profile|-p)
+            INSTALL_PROFILE="${2:-}"
+            shift || true
+            ;;
+        --help|-h)
+            echo "Uso: $0 [opções]"
+            echo ""
+            echo "Opções:"
+            echo "  --test, -t       Testar repositórios sem instalar"
+            echo "  --dry-run, -n    Simular instalação sem modificar o sistema"
+            echo "  --profile, -p    Aplicar perfil (full, dev-ai, gaming, sec-osint, minimal)"
+            echo "  --help, -h       Mostrar esta ajuda"
+            echo ""
+            echo "Sem argumentos: Executa instalação completa"
+            exit 0
+            ;;
+    esac
+    shift || true
+done
 
 # ============================================
 # Verificações Iniciais
 # ============================================
 load_config
+
+if [ "$DRY_RUN" = "true" ]; then
+    print_dry_run_plan "openSUSE"
+    exit 0
+fi
+
+init_logging "install-opensuse"
+run_auto_backup
 
 if ! command -v zypper &> /dev/null; then
     echo "✗ Erro: zypper não encontrado. Este script requer openSUSE."
@@ -1044,8 +1036,47 @@ else
     echo "⚠️ Instalação de Claude Code desabilitada no config.conf"
 fi
 
+# Gemini CLI e Ollama (via lib/common.sh)
+install_gemini_cli_common
+install_ollama_common
+
 echo ""
 echo "✓ Ferramentas de IA instaladas com sucesso!"
+
+# ============================================
+# TERMINAL & PRODUTIVIDADE DEV
+# ============================================
+if [ "${INSTALL_GH_CLI:-true}" = "true" ]; then
+    echo "Instalando GitHub CLI (gh)..."
+    if command -v gh &> /dev/null; then
+        echo "✓ GitHub CLI já está instalado"
+        record_skipped "GitHub CLI"
+    else
+        $ZYPPER_IN gh || true
+        check_success "GitHub CLI"
+    fi
+fi
+
+if [ "${INSTALL_MODERN_CLI:-true}" = "true" ]; then
+    echo "Instalando utilitários modernos de terminal (ripgrep, fd, fzf, bat, btop, jq, tmux)..."
+    $ZYPPER_IN ripgrep fd fzf bat btop jq tmux || true
+    check_success "Utilitários Modernos de Terminal"
+fi
+
+if [ "${INSTALL_ZSH_STARSHIP:-false}" = "true" ]; then
+    if ! command -v zsh &> /dev/null; then
+        $ZYPPER_IN zsh || true
+    fi
+    install_starship_common
+fi
+
+install_uv_common
+if [ "${INSTALL_LAZYTOOLS:-true}" = "true" ]; then
+    if ! command -v go &> /dev/null; then
+        $ZYPPER_IN go || true
+    fi
+    install_lazytools_common
+fi
 
 # Instalar dependências adicionais úteis
 echo ""
@@ -1411,6 +1442,19 @@ EOF
 fi
 fi
 
+if [ "${INSTALL_MANGOHUD:-true}" = "true" ]; then
+    echo "Instalando MangoHud..."
+    if command -v mangohud &> /dev/null; then
+        echo "✓ MangoHud já está instalado"
+        record_skipped "MangoHud"
+    else
+        $ZYPPER_IN mangohud || true
+        check_success "MangoHud"
+    fi
+fi
+
+install_extra_gaming_media_common
+
 # Driver Oficial da Huion Tablet
 if [ "${INSTALL_HUION_DRIVER:-true}" = "true" ]; then
 echo ""
@@ -1721,6 +1765,24 @@ if [ -x "$HOME/go/bin/ffuf" ]; then
 fi
 fi
 
+if [ "${INSTALL_TOR_PROXYCHAINS:-true}" = "true" ]; then
+    echo "Instalando Tor e Proxychains..."
+    if command -v tor &> /dev/null; then
+        echo "✓ Tor já está instalado"
+        record_skipped "Tor + Proxychains"
+    else
+        $ZYPPER_IN tor proxychains-ng || $ZYPPER_IN tor || true
+        check_success "Tor + Proxychains"
+    fi
+fi
+
+if [ "${INSTALL_SUBFINDER:-true}" = "true" ] || [ "${INSTALL_NUCLEI:-true}" = "true" ]; then
+    if ! command -v go &> /dev/null; then
+        $ZYPPER_IN go || true
+    fi
+    install_extra_go_security_common
+fi
+
 echo ""
 echo "✓ Ferramentas de Segurança instaladas com sucesso!"
 fi
@@ -1763,14 +1825,7 @@ else
     cd - > /dev/null || true
     check_success "Sherlock"
 fi
-if [ -x "$HOME/osint-tools/sherlock/venv/bin/sherlock" ]; then
-    cat > "$HOME/osint-tools/sherlock/sherlock-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-exec "$SCRIPT_DIR/venv/bin/sherlock" "$@"
-EOF
-    chmod +x "$HOME/osint-tools/sherlock/sherlock-run.sh"
-    ln -sf "$HOME/osint-tools/sherlock/venv/bin/sherlock" "$HOME/.local/bin/sherlock"
+if configure_sherlock_wrapper_common; then
     echo "   ✓ Comando global disponível: sherlock <username>"
 fi
 fi
@@ -1998,6 +2053,17 @@ else
 fi
 fi
 
+if [ "${INSTALL_EXIFTOOL:-true}" = "true" ]; then
+    echo "Instalando ExifTool (metadados OSINT)..."
+    if command -v exiftool &> /dev/null; then
+        echo "✓ ExifTool já está instalado"
+        record_skipped "ExifTool"
+    else
+        $ZYPPER_IN exiftool || true
+        check_success "ExifTool"
+    fi
+fi
+
 echo ""
 echo "✓ Ferramentas de OSINT instaladas com sucesso!"
 echo ""
@@ -2217,6 +2283,8 @@ optimize_system
 
 # Aplicar otimizações de jogos
 optimize_gaming
+
+print_final_summary
 
 echo ""
 echo "=========================================="
