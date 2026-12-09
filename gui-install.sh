@@ -1,8 +1,13 @@
 #!/bin/bash
 
 # Interface Gráfica Unificada para Linux Install Scripts
-# Versão: 1.0-beta
-# Data: 2025-09-28
+# Versão: 1.1-stable
+# Usa interface nativa GTK 3 (gui/installer_gui.py) quando disponível,
+# com fallback interativo (checklist) para Zenity e KDialog.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="$SCRIPT_DIR/config/config.conf"
+GTK_APP="$SCRIPT_DIR/gui/installer_gui.py"
 
 # Cores para output
 RED='\033[0;31m'
@@ -11,61 +16,71 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-echo -e "${BLUE}🖥️ Instalador Gráfico - v1.1-stable${NC}"
-echo "============================================="
-
-# Configurar variáveis de ambiente para corrigir transparência
-setup_environment() {
-    # Configurações para corrigir transparência
-    export GTK_THEME="Adwaita"
-    export GTK_CSD="0"
-    export GDK_BACKEND="x11"
-    export GTK_IM_MODULE=""
-    export QT_IM_MODULE=""
-    export XMODIFIERS=""
-    
-    # Configurações específicas para KDE
-    if [ -n "$KDE_FULL_SESSION" ] || [ "$XDG_CURRENT_DESKTOP" = "KDE" ]; then
-        export QT_QPA_PLATFORM="xcb"
-        export QT_AUTO_SCREEN_SCALE_FACTOR="1"
-        export QT_SCALE_FACTOR="1"
-    fi
+show_cli_help() {
+    echo "Uso: $0 [opções]"
+    echo ""
+    echo "Opções:"
+    echo "  --gtk          Usar interface moderna GTK 3 (padrão quando disponível)"
+    echo "  --zenity       Usar fallback via Zenity (checklist interativo)"
+    echo "  --kdialog      Usar fallback via KDialog (checklist interativo)"
+    echo "  --help, -h     Mostrar esta ajuda"
 }
 
-# Função para executar zenity com supressão de warnings
-run_zenity() {
-    local args=("$@")
-    
-    if [[ "${args[0]}" == "--info" ]]; then
-        zenity "${args[@]}" --no-wrap --width=500 --height=300 2>/dev/null
-    elif [[ "${args[0]}" == "--list" ]]; then
-        zenity "${args[@]}" --no-wrap --width=600 --height=400 2>/dev/null
-    elif [[ "${args[0]}" == "--question" ]]; then
-        zenity "${args[@]}" --no-wrap --width=500 --height=300 2>/dev/null
+has_gtk_gui() {
+    [ -f "$GTK_APP" ] && command -v python3 &> /dev/null && \
+        python3 -c "import gi; gi.require_version('Gdk', '3.0'); gi.require_version('Gtk', '3.0'); from gi.repository import Gdk, Gtk" 2>/dev/null
+}
+
+# Atualizar chave booleana em config/config.conf
+set_config_key() {
+    local key="$1"
+    local val="$2"
+    if [ ! -f "$CONFIG_FILE" ]; then
+        return 1
+    fi
+    if grep -qE "^${key}=" "$CONFIG_FILE"; then
+        sed -i "s/^${key}=.*/${key}=${val}/" "$CONFIG_FILE"
     else
-        zenity "${args[@]}" 2>/dev/null
+        echo "${key}=${val}" >> "$CONFIG_FILE"
     fi
 }
 
-# Função para executar kdialog (alternativa para KDE)
-run_kdialog() {
-    kdialog "$@"
+# Ler valor booleano atual em config/config.conf (padrão: true)
+get_config_key() {
+    local key="$1"
+    local val
+    if [ -f "$CONFIG_FILE" ]; then
+        val=$(grep -E "^${key}=" "$CONFIG_FILE" | tail -n 1 | cut -d'=' -f2 | tr '[:upper:]' '[:lower:]')
+        if [ "$val" = "false" ]; then
+            echo "FALSE"
+            return
+        fi
+    fi
+    echo "TRUE"
 }
 
-# Detectar ferramenta GUI disponível
-detect_gui_tool() {
-    if command -v kdialog &> /dev/null && { [ -n "$KDE_FULL_SESSION" ] || [ "$XDG_CURRENT_DESKTOP" = "KDE" ]; }; then
+run_zenity() {
+    zenity "$@" 2>/dev/null
+}
+
+run_kdialog() {
+    kdialog "$@" 2>/dev/null
+}
+
+detect_fallback_tool() {
+    if command -v kdialog &> /dev/null && { [ -n "${KDE_FULL_SESSION:-}" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "KDE" ]; }; then
         echo "kdialog"
     elif command -v zenity &> /dev/null; then
         echo "zenity"
+    elif command -v kdialog &> /dev/null; then
+        echo "kdialog"
     else
         echo "none"
     fi
 }
 
-# Instalar zenity se necessário
 install_zenity() {
-    echo -e "${YELLOW}⚠️ Zenity não encontrado. Instalando...${NC}"
+    echo -e "${YELLOW}⚠️ Zenity não encontrado. Tentando instalar...${NC}"
     if command -v zypper &> /dev/null; then
         sudo zypper install -y zenity
     elif command -v apt &> /dev/null; then
@@ -76,462 +91,246 @@ install_zenity() {
     fi
 }
 
-# Função para mostrar menu principal
-show_main_menu() {
+# Checklist interativo de seleção de categorias/ferramentas (Zenity/KDialog)
+select_and_install() {
     local gui_tool="$1"
-    
-    if [ "$gui_tool" = "kdialog" ]; then
-        local choice
-        choice=$(run_kdialog --title "Linux Install Scripts" \
-            --menu "Selecione uma opção:" \
-            "1" "🚀 Instalação Automática" \
-            "2" "📋 Listar Programas" \
-            "3" "🗑️ Desinstalar Programas" \
-            "4" "💾 Backup/Restore" \
-            "5" "📊 Estatísticas" \
-            "6" "❓ Ajuda" \
-            "7" "🚪 Sair")
-    else
-        local choice
-        choice=$(run_zenity --list \
-            --title="Linux Install Scripts" \
-            --text="Selecione uma opção:" \
-            --column="Opção" \
-            --column="Descrição" \
-            "1" "🚀 Instalação Automática" \
-            "2" "📋 Listar Programas" \
-            "3" "🗑️ Desinstalar Programas" \
-            "4" "💾 Backup/Restore" \
-            "5" "📊 Estatísticas" \
-            "6" "❓ Ajuda" \
-            "7" "🚪 Sair")
-    fi
-    
-    echo "$choice"
-}
+    local all_keys=(
+        INSTALL_ANTIGRAVITY INSTALL_CLAUDE_CODE INSTALL_CURSOR INSTALL_OPENCODE
+        INSTALL_VSCODE INSTALL_COMPILERS INSTALL_DEVELOPMENT_DEPS INSTALL_JAVA INSTALL_NODEJS INSTALL_DOCKER
+        INSTALL_CHROME INSTALL_BRAVE INSTALL_FIREFOX
+        INSTALL_STEAM INSTALL_LUTRIS INSTALL_HEROIC INSTALL_OSU INSTALL_WINBOAT INSTALL_SPOTIFY INSTALL_YTDLP
+        INSTALL_ANYDESK INSTALL_HUION_DRIVER INSTALL_WIREGUARD INSTALL_FLATPAK INSTALL_SNAP INSTALL_FUN_TOOLS
+        INSTALL_SECURITY_TOOLS INSTALL_OSINT_TOOLS
+        ENABLE_ZRAM OPTIMIZE_SWAP ENABLE_TRIM ENABLE_GAMING_OPTIMIZATIONS
+    )
 
-# Função para instalação automática
-install_programs() {
-    local gui_tool="$1"
-    
+    local selected_raw=""
     if [ "$gui_tool" = "kdialog" ]; then
-        if run_kdialog --title "Instalação Automática" \
-            --yesno "Deseja executar a instalação automática de todos os programas?\n\nIsso instalará:\n• Navegadores (Chrome, Brave, Firefox)\n• Editores (VSCode, Cursor)\n• Ferramentas (AnyDesk, Spotify)\n• Desenvolvimento (Java, Node.js)\n• Jogos (Osu!)"; then
-            
-            run_kdialog --title "Executando Instalação" \
-                --msgbox "Executando instalação automática...\n\nPor favor, aguarde enquanto os programas são instalados."
-            
-            ./auto-install.sh
-            
-            run_kdialog --title "Instalação Concluída" \
-                --msgbox "✅ Instalação concluída com sucesso!\n\nTodos os programas foram instalados."
-        fi
-    else
-        if run_zenity --question \
-            --title="Instalação Automática" \
-            --text="Deseja executar a instalação automática de todos os programas?\n\nIsso instalará:\n• Navegadores (Chrome, Brave, Firefox)\n• Editores (VSCode, Cursor)\n• Ferramentas (AnyDesk, Spotify)\n• Desenvolvimento (Java, Node.js)\n• Jogos (Osu!)"; then
-            
-            run_zenity --info \
-                --title="Executando Instalação" \
-                --text="Executando instalação automática...\n\nPor favor, aguarde enquanto os programas são instalados."
-            
-            ./auto-install.sh
-            
-            run_zenity --info \
-                --title="Instalação Concluída" \
-                --text="✅ Instalação concluída com sucesso!\n\nTodos os programas foram instalados."
-        fi
-    fi
-}
-
-# Função para listar programas
-list_programs() {
-    local gui_tool="$1"
-    
-    if [ "$gui_tool" = "kdialog" ]; then
-        local programs="📋 PROGRAMAS DISPONÍVEIS\n\n"
-        programs+="🔧 DESENVOLVIMENTO:\n"
-        programs+="• VSCode - Editor de código\n"
-        programs+="• Cursor - Editor com IA\n"
-        programs+="• Java (OpenJDK) - Linguagem de programação\n"
-        programs+="• Node.js - Runtime JavaScript\n"
-        programs+="• Compiladores (GCC, G++, Make, CMake)\n\n"
-        programs+="🤖 FERRAMENTAS DE IA:\n"
-        programs+="• Claude Code - Assistente de programação\n"
-        programs+="• Antigravity - Ferramenta de OSINT\n"
-        programs+="• Cursor - Editor com IA integrada\n\n"
-        programs+="🌐 NAVEGADORES:\n"
-        programs+="• Google Chrome\n"
-        programs+="• Brave Browser\n"
-        programs+="• Firefox\n\n"
-        programs+="🎵 MULTIMÍDIA:\n"
-        programs+="• Spotify - Streaming de música\n"
-        programs+="• Osu! - Jogo de ritmo\n\n"
-        programs+="🛠️ FERRAMENTAS:\n"
-        programs+="• AnyDesk - Acesso remoto\n"
-        programs+="• Docker e Docker Compose\n"
-        programs+="• yt-dlp - Download de vídeos\n"
-        programs+="• WireGuard - VPN\n"
-        programs+="• Dependências de desenvolvimento\n\n"
-        programs+="🔍 FERRAMENTAS OSINT:\n"
-        programs+="• Sherlock - Busca de username\n"
-        programs+="• theHarvester - Coleta de emails\n"
-        programs+="• Recon-ng - Framework de reconhecimento\n"
-        programs+="• SpiderFoot - Automação OSINT\n"
-        programs+="• GHunt - OSINT de contas Google\n"
-        programs+="• PhoneInfoga - OSINT de telefones\n"
-        programs+="• Maigret - Busca avançada de username\n"
-        programs+="• Holehe - Verificação de email em 120+ sites\n\n"
-        programs+="🛡️ FERRAMENTAS DE SEGURANÇA:\n"
-        programs+="• Nmap - Scanner de rede\n"
-        programs+="• Wireshark - Análise de tráfego\n"
-        programs+="• John - Quebrador de senhas\n"
-        programs+="• Hydra - Ataque de força bruta\n"
-        programs+="• Aircrack-ng - Segurança WiFi\n"
-        programs+="• Hashcat - Quebrador de hashes\n"
-        programs+="• SQLMap - Teste de SQL injection\n"
-        programs+="• Nikto - Scanner de vulnerabilidades\n"
-        programs+="• Gobuster - Fuzzing de diretórios\n"
-        programs+="• ffuf - Fuzzing web\n\n"
-        programs+="🎮 PLATAFORMAS DE JOGOS:\n"
-        programs+="• Steam - Plataforma de jogos\n"
-        programs+="• Lutris - Gerenciador de jogos\n"
-        programs+="• Heroic Games Launcher - Epic Games & GOG\n"
-        programs+="• WinBoat - Emulador de Windows\n"
-        programs+="• Driver Oficial da Huion - Para tablets gráficos"
-        
-        run_kdialog --title "Programas Disponíveis" \
-            --msgbox "$programs" \
-            --geometry 600x500
-    else
-        # Para zenity, usar formato HTML para melhor formatação
-        local programs="<b>📋 Programas Disponíveis</b>\n\n"
-        programs+="<b>🔧 Desenvolvimento:</b>\n"
-        programs+="• VSCode - Editor de código\n"
-        programs+="• Cursor - Editor com IA\n"
-        programs+="• Java (OpenJDK) - Linguagem de programação\n"
-        programs+="• Node.js - Runtime JavaScript\n"
-        programs+="• Compiladores (GCC, G++, Make, CMake)\n\n"
-        programs+="<b>🤖 Ferramentas de IA:</b>\n"
-        programs+="• Claude Code - Assistente de programação\n"
-        programs+="• Antigravity - Ferramenta de OSINT\n"
-        programs+="• Cursor - Editor com IA integrada\n\n"
-        programs+="<b>🌐 Navegadores:</b>\n"
-        programs+="• Google Chrome\n"
-        programs+="• Brave Browser\n"
-        programs+="• Firefox\n\n"
-        programs+="<b>🎵 Multimídia:</b>\n"
-        programs+="• Spotify - Streaming de música\n"
-        programs+="• Osu! - Jogo de ritmo\n\n"
-        programs+="<b>🛠️ Ferramentas:</b>\n"
-        programs+="• AnyDesk - Acesso remoto\n"
-        programs+="• Docker e Docker Compose\n"
-        programs+="• yt-dlp - Download de vídeos\n"
-        programs+="• WireGuard - VPN\n"
-        programs+="• Dependências de desenvolvimento\n\n"
-        programs+="<b>🔍 Ferramentas OSINT:</b>\n"
-        programs+="• Sherlock - Busca de username\n"
-        programs+="• theHarvester - Coleta de emails\n"
-        programs+="• Recon-ng - Framework de reconhecimento\n"
-        programs+="• SpiderFoot - Automação OSINT\n"
-        programs+="• GHunt - OSINT de contas Google\n"
-        programs+="• PhoneInfoga - OSINT de telefones\n"
-        programs+="• Maigret - Busca avançada de username\n"
-        programs+="• Holehe - Verificação de email em 120+ sites\n\n"
-        programs+="<b>🛡️ Ferramentas de Segurança:</b>\n"
-        programs+="• Nmap - Scanner de rede\n"
-        programs+="• Wireshark - Análise de tráfego\n"
-        programs+="• John - Quebrador de senhas\n"
-        programs+="• Hydra - Ataque de força bruta\n"
-        programs+="• Aircrack-ng - Segurança WiFi\n"
-        programs+="• Hashcat - Quebrador de hashes\n"
-        programs+="• SQLMap - Teste de SQL injection\n"
-        programs+="• Nikto - Scanner de vulnerabilidades\n"
-        programs+="• Gobuster - Fuzzing de diretórios\n"
-        programs+="• ffuf - Fuzzing web\n\n"
-        programs+="<b>🎮 Plataformas de Jogos:</b>\n"
-        programs+="• Steam - Plataforma de jogos\n"
-        programs+="• Lutris - Gerenciador de jogos\n"
-        programs+="• Heroic Games Launcher - Epic Games & GOG\n"
-        programs+="• WinBoat - Emulador de Windows\n"
-        programs+="• Driver Oficial da Huion - Para tablets gráficos"
-        
-        run_zenity --info \
-            --title="Programas Disponíveis" \
-            --text="$programs" \
-            --width=700 \
-            --height=600
-    fi
-}
-
-# Função para desinstalar programas
-uninstall_programs() {
-    local gui_tool="$1"
-    
-    if [ "$gui_tool" = "kdialog" ]; then
-        if run_kdialog --title "Desinstalar Programas" \
-            --yesno "Deseja executar o script de desinstalação?\n\nIsso removerá todos os programas instalados pelo script."; then
-            
-            run_kdialog --title "Desinstalação" \
-                --msgbox "Executando script de desinstalação..."
-            
-            ./uninstall.sh
-            
-            run_kdialog --title "Desinstalação Concluída" \
-                --msgbox "✅ Desinstalação concluída com sucesso!"
-        fi
-    else
-        if run_zenity --question \
-            --title="Desinstalar Programas" \
-            --text="Deseja executar o script de desinstalação?\n\nIsso removerá todos os programas instalados pelo script."; then
-            
-            run_zenity --info \
-                --title="Desinstalação" \
-                --text="Executando script de desinstalação..."
-            
-            ./uninstall.sh
-            
-            run_zenity --info \
-                --title="Desinstalação Concluída" \
-                --text="✅ Desinstalação concluída com sucesso!"
-        fi
-    fi
-}
-
-# Função para backup
-backup_menu() {
-    local gui_tool="$1"
-    
-    if [ "$gui_tool" = "kdialog" ]; then
-        local backup_choice
-        backup_choice=$(run_kdialog --title "Backup/Restore" \
-            --menu "Selecione uma opção de backup:" \
-            "1" "💾 Criar Backup" \
-            "2" "📋 Listar Backups" \
-            "3" "📊 Estatísticas")
-    else
-        local backup_choice
-        backup_choice=$(run_zenity --list \
-            --title="Backup/Restore" \
-            --text="Selecione uma opção de backup:" \
-            --column="Opção" \
-            --column="Descrição" \
-            "1" "💾 Criar Backup" \
-            "2" "📋 Listar Backups" \
-            "3" "📊 Estatísticas")
-    fi
-    
-    case "$backup_choice" in
-        "1")
-            if [ "$gui_tool" = "kdialog" ]; then
-                run_kdialog --title "Criando Backup" \
-                    --msgbox "Criando backup do sistema..."
+        local args=()
+        local k state
+        for k in "${all_keys[@]}"; do
+            if [ "$(get_config_key "$k")" = "TRUE" ]; then
+                state="on"
             else
-                run_zenity --info \
-                    --title="Criando Backup" \
-                    --text="Criando backup do sistema..."
+                state="off"
             fi
-            ./backup/backup.sh create
-            if [ "$gui_tool" = "kdialog" ]; then
-                run_kdialog --title "Backup Concluído" \
-                    --msgbox "✅ Backup criado com sucesso!"
-            else
-                run_zenity --info \
-                    --title="Backup Concluído" \
-                    --text="✅ Backup criado com sucesso!"
-            fi
-            ;;
-        "2")
-            ./backup/backup.sh list
-            ;;
-        "3")
-            ./backup/backup.sh stats
-            ;;
-    esac
+            args+=("$k" "$k" "$state")
+        done
+        selected_raw=$(run_kdialog --title "Selecionar Ferramentas - Linux Install Scripts" \
+            --separate-output \
+            --checklist "Marque os programas e otimizações que deseja instalar:" \
+            "${args[@]}") || return 0
+    else
+        selected_raw=$(run_zenity --list --checklist \
+            --title="Selecionar Ferramentas - Linux Install Scripts" \
+            --text="Marque as ferramentas e otimizações desejadas (suas escolhas serão salvas em config/config.conf):" \
+            --width=760 --height=560 \
+            --separator=$'\n' \
+            --column="Instalar" --column="Chave" --column="Ferramenta / Categoria" \
+            "$(get_config_key INSTALL_ANTIGRAVITY)" "INSTALL_ANTIGRAVITY" "🤖 Antigravity (Google AI CLI)" \
+            "$(get_config_key INSTALL_CLAUDE_CODE)" "INSTALL_CLAUDE_CODE" "🤖 Claude Code (Anthropic CLI)" \
+            "$(get_config_key INSTALL_CURSOR)" "INSTALL_CURSOR" "🤖 Cursor (Editor com IA)" \
+            "$(get_config_key INSTALL_OPENCODE)" "INSTALL_OPENCODE" "🤖 OpenCode (somente openSUSE)" \
+            "$(get_config_key INSTALL_VSCODE)" "INSTALL_VSCODE" "💻 Visual Studio Code + Extensões" \
+            "$(get_config_key INSTALL_COMPILERS)" "INSTALL_COMPILERS" "💻 Compiladores (GCC, G++, CMake, Ninja, Git)" \
+            "$(get_config_key INSTALL_DEVELOPMENT_DEPS)" "INSTALL_DEVELOPMENT_DEPS" "💻 Dependências de Desenvolvimento (GTK/USB/OpenSSL)" \
+            "$(get_config_key INSTALL_JAVA)" "INSTALL_JAVA" "💻 Java (OpenJDK)" \
+            "$(get_config_key INSTALL_NODEJS)" "INSTALL_NODEJS" "💻 Node.js & npm" \
+            "$(get_config_key INSTALL_DOCKER)" "INSTALL_DOCKER" "💻 Docker & Docker Compose" \
+            "$(get_config_key INSTALL_CHROME)" "INSTALL_CHROME" "🌐 Google Chrome" \
+            "$(get_config_key INSTALL_BRAVE)" "INSTALL_BRAVE" "🌐 Brave Browser" \
+            "$(get_config_key INSTALL_FIREFOX)" "INSTALL_FIREFOX" "🌐 Mozilla Firefox" \
+            "$(get_config_key INSTALL_STEAM)" "INSTALL_STEAM" "🎮 Steam" \
+            "$(get_config_key INSTALL_LUTRIS)" "INSTALL_LUTRIS" "🎮 Lutris" \
+            "$(get_config_key INSTALL_HEROIC)" "INSTALL_HEROIC" "🎮 Heroic Games Launcher" \
+            "$(get_config_key INSTALL_OSU)" "INSTALL_OSU" "🎮 osu!" \
+            "$(get_config_key INSTALL_WINBOAT)" "INSTALL_WINBOAT" "🎮 WinBoat + FreeRDP" \
+            "$(get_config_key INSTALL_SPOTIFY)" "INSTALL_SPOTIFY" "🎵 Spotify" \
+            "$(get_config_key INSTALL_YTDLP)" "INSTALL_YTDLP" "🎵 yt-dlp" \
+            "$(get_config_key INSTALL_ANYDESK)" "INSTALL_ANYDESK" "🛠️ AnyDesk" \
+            "$(get_config_key INSTALL_HUION_DRIVER)" "INSTALL_HUION_DRIVER" "🛠️ Driver Oficial da Huion" \
+            "$(get_config_key INSTALL_WIREGUARD)" "INSTALL_WIREGUARD" "🛠️ WireGuard VPN" \
+            "$(get_config_key INSTALL_FLATPAK)" "INSTALL_FLATPAK" "🛠️ Flatpak + Flathub" \
+            "$(get_config_key INSTALL_SNAP)" "INSTALL_SNAP" "🛠️ Snap (snapd)" \
+            "$(get_config_key INSTALL_FUN_TOOLS)" "INSTALL_FUN_TOOLS" "🛠️ Ferramentas Divertidas (fortune, cowsay, cmatrix, nyancat)" \
+            "$(get_config_key INSTALL_SECURITY_TOOLS)" "INSTALL_SECURITY_TOOLS" "🛡️ Suíte de Segurança (Nmap, Wireshark, Hydra, SQLMap, Gobuster, ffuf...)" \
+            "$(get_config_key INSTALL_OSINT_TOOLS)" "INSTALL_OSINT_TOOLS" "🔍 Suíte OSINT (Sherlock, theHarvester, Recon-ng, SpiderFoot, Maigret...)" \
+            "$(get_config_key ENABLE_ZRAM)" "ENABLE_ZRAM" "⚙️ Swap com zram (zstd)" \
+            "$(get_config_key OPTIMIZE_SWAP)" "OPTIMIZE_SWAP" "⚙️ Sysctl de Swap idempotente (/etc/sysctl.d/)" \
+            "$(get_config_key ENABLE_TRIM)" "ENABLE_TRIM" "⚙️ TRIM automático para SSDs" \
+            "$(get_config_key ENABLE_GAMING_OPTIMIZATIONS)" "ENABLE_GAMING_OPTIMIZATIONS" "⚙️ Otimizações para Jogos (Mesa, Vulkan, GameMode, DXVK)") || return 0
+    fi
+
+    if [ -z "$selected_raw" ]; then
+        return 0
+    fi
+
+    # Salvar seleções em config.conf
+    local k
+    for k in "${all_keys[@]}"; do
+        if printf '%s\n' "$selected_raw" | grep -qxF "$k"; then
+            set_config_key "$k" "true"
+        else
+            set_config_key "$k" "false"
+        fi
+    done
+
+    echo -e "${GREEN}✓ Seleções salvas em config/config.conf. Iniciando instalação...${NC}"
+    (cd "$SCRIPT_DIR" && ./auto-install.sh)
+
+    if [ "$gui_tool" = "kdialog" ]; then
+        run_kdialog --title "Instalação Concluída" --msgbox "✅ Instalação concluída!"
+    else
+        run_zenity --info --title="Instalação Concluída" --text="✅ Instalação concluída!" --width=420
+    fi
 }
 
-# Função para mostrar estatísticas
 show_statistics() {
     local gui_tool="$1"
-    
-    if [ "$gui_tool" = "kdialog" ]; then
-        local stats="📊 ESTATÍSTICAS DO SISTEMA\n\n"
-        stats+="🖥️ SISTEMA:\n"
-        if command -v lsb_release &> /dev/null; then
-            stats+="• Distribuição: $(lsb_release -d | cut -f2)\n"
-        else
-            stats+="• Sistema: $(uname -s) $(uname -r)\n"
-        fi
-        stats+="• Kernel: $(uname -r)\n"
-        stats+="• Usuário: $USER\n\n"
-        stats+="💾 ESPAÇO EM DISCO:\n"
-        stats+="• $(df -h / | tail -1 | awk '{print $4}') disponível\n\n"
-        stats+="🧠 MEMÓRIA:\n"
-        stats+="• $(free -h | grep Mem | awk '{print $7}') disponível\n\n"
-        stats+="📦 PROGRAMAS INSTALADOS:\n"
-        if command -v zypper &> /dev/null; then
-            stats+="• $(zypper packages --installed-only | wc -l) pacotes (Zypper)\n"
-        fi
-        if command -v flatpak &> /dev/null; then
-            stats+="• $(flatpak list | wc -l) aplicativos (Flatpak)\n"
-        fi
-        
-        run_kdialog --title "Estatísticas do Sistema" \
-            --msgbox "$stats" \
-            --geometry 600x500
+    local stats=""
+    if command -v lsb_release &> /dev/null; then
+        stats+="• Distribuição: $(lsb_release -d | cut -f2)\n"
     else
-        local stats="<b>📊 Estatísticas do Sistema</b>\n\n"
-        stats+="<b>🖥️ Sistema:</b>\n"
-        if command -v lsb_release &> /dev/null; then
-            stats+="• Distribuição: $(lsb_release -d | cut -f2)\n"
-        else
-            stats+="• Sistema: $(uname -s) $(uname -r)\n"
-        fi
-        stats+="• Kernel: $(uname -r)\n"
-        stats+="• Usuário: $USER\n\n"
-        stats+="<b>💾 Espaço em Disco:</b>\n"
-        stats+="• $(df -h / | tail -1 | awk '{print $4}') disponível\n\n"
-        stats+="<b>🧠 Memória:</b>\n"
-        stats+="• $(free -h | grep Mem | awk '{print $7}') disponível\n\n"
-        stats+="<b>📦 Programas Instalados:</b>\n"
-        if command -v zypper &> /dev/null; then
-            stats+="• $(zypper packages --installed-only | wc -l) pacotes (Zypper)\n"
-        fi
-        if command -v flatpak &> /dev/null; then
-            stats+="• $(flatpak list | wc -l) aplicativos (Flatpak)\n"
-        fi
-        
-        run_zenity --info \
-            --title="Estatísticas do Sistema" \
-            --text="$stats" \
-            --width=700 \
-            --height=600
+        stats+="• Sistema: $(uname -s) $(uname -r)\n"
+    fi
+    stats+="• Kernel: $(uname -r)\n"
+    stats+="• Usuário: $USER\n"
+    stats+="• Disco livre (/): $(df -h / | tail -1 | awk '{print $4}')\n"
+    stats+="• Memória disponível: $(free -h | grep Mem | awk '{print $7}')\n"
+    if command -v zypper &> /dev/null; then
+        stats+="• Pacotes (Zypper): $(zypper packages --installed-only | wc -l)\n"
+    elif command -v dpkg-query &> /dev/null; then
+        stats+="• Pacotes (APT/dpkg): $(dpkg-query -f '.\n' -W | wc -l)\n"
+    fi
+    if command -v flatpak &> /dev/null; then
+        stats+="• Aplicativos Flatpak: $(flatpak list --app | wc -l)\n"
+    fi
+
+    if [ "$gui_tool" = "kdialog" ]; then
+        run_kdialog --title "Estatísticas do Sistema" --msgbox "$stats"
+    else
+        run_zenity --info --title="Estatísticas do Sistema" --text="$stats" --width=500 --height=320
     fi
 }
 
-# Função para mostrar ajuda
-show_help() {
+uninstall_programs() {
     local gui_tool="$1"
-    
+    local confirmed=false
     if [ "$gui_tool" = "kdialog" ]; then
-        local help_text="❓ AJUDA - LINUX INSTALL SCRIPTS\n\n"
-        help_text+="🚀 INSTALAÇÃO AUTOMÁTICA:\n"
-        help_text+="Selecione a opção 1 para instalar todos os programas.\n\n"
-        help_text+="📋 LISTAR PROGRAMAS:\n"
-        help_text+="Veja todos os programas disponíveis para instalação.\n\n"
-        help_text+="🗑️ DESINSTALAR:\n"
-        help_text+="Remove todos os programas instalados pelo script.\n\n"
-        help_text+="💾 BACKUP:\n"
-        help_text+="Crie backups antes de grandes mudanças.\n\n"
-        help_text+="📊 ESTATÍSTICAS:\n"
-        help_text+="Veja informações do sistema e programas instalados.\n\n"
-        help_text+="🔗 SUPORTE:\n"
-        help_text+="• Repositório: https://github.com/xJCPMSx/linux-install-scripts\n"
-        help_text+="• Issues: https://github.com/xJCPMSx/linux-install-scripts/issues\n"
-        help_text+="• Documentação: README.md"
-        
-        run_kdialog --title "Ajuda" \
-            --msgbox "$help_text" \
-            --geometry 700x600
+        if run_kdialog --title "Desinstalar Programas" --yesno "Deseja executar ./uninstall.sh para remover os programas instalados?"; then
+            confirmed=true
+        fi
     else
-        local help_text="<b>❓ Ajuda - Linux Install Scripts</b>\n\n"
-        help_text+="<b>🚀 Instalação Automática:</b>\n"
-        help_text+="Selecione a opção 1 para instalar todos os programas.\n\n"
-        help_text+="<b>📋 Listar Programas:</b>\n"
-        help_text+="Veja todos os programas disponíveis para instalação.\n\n"
-        help_text+="<b>🗑️ Desinstalar:</b>\n"
-        help_text+="Remove todos os programas instalados pelo script.\n\n"
-        help_text+="<b>💾 Backup:</b>\n"
-        help_text+="Crie backups antes de grandes mudanças.\n\n"
-        help_text+="<b>📊 Estatísticas:</b>\n"
-        help_text+="Veja informações do sistema e programas instalados.\n\n"
-        help_text+="<b>🔗 Suporte:</b>\n"
-        help_text+="• Repositório: https://github.com/xJCPMSx/linux-install-scripts\n"
-        help_text+="• Issues: https://github.com/xJCPMSx/linux-install-scripts/issues\n"
-        help_text+="• Documentação: README.md"
-        
-        run_zenity --info \
-            --title="Ajuda" \
-            --text="$help_text" \
-            --width=800 \
-            --height=700
+        if run_zenity --question --title="Desinstalar Programas" --text="Deseja executar ./uninstall.sh para remover os programas instalados?" --width=460; then
+            confirmed=true
+        fi
+    fi
+
+    if [ "$confirmed" = true ]; then
+        (cd "$SCRIPT_DIR" && ./uninstall.sh)
+        if [ "$gui_tool" = "kdialog" ]; then
+            run_kdialog --title "Desinstalação Concluída" --msgbox "✅ Desinstalação concluída!"
+        else
+            run_zenity --info --title="Desinstalação Concluída" --text="✅ Desinstalação concluída!" --width=420
+        fi
     fi
 }
 
-# Função principal
-main() {
-    # Verificar se está em modo gráfico
-    if [ -z "$DISPLAY" ]; then
-        echo -e "${RED}❌ Erro: Interface gráfica não disponível${NC}"
-        echo "Execute em um ambiente gráfico ou use os scripts de linha de comando:"
-        echo "  ./auto-install.sh    - Instalação automática"
-        echo "  ./uninstall.sh       - Desinstalação"
-        exit 1
-    fi
-    
-    # Configurar ambiente
-    setup_environment
-    
-    # Detectar ferramenta GUI
-    local gui_tool
-    gui_tool=$(detect_gui_tool)
-    
-    if [ "$gui_tool" = "none" ]; then
-        echo -e "${YELLOW}⚠️ Nenhuma ferramenta GUI encontrada. Tentando instalar zenity...${NC}"
-        if install_zenity; then
-            gui_tool="zenity"
-        else
-            echo -e "${RED}❌ Não foi possível instalar ferramenta GUI${NC}"
-            echo "Por favor, instale zenity ou kdialog manualmente:"
-            echo "  openSUSE: sudo zypper install zenity"
-            echo "  Debian/Ubuntu: sudo apt install zenity"
-            exit 1
-        fi
-    fi
-    
-    echo -e "${GREEN}✅ Usando $gui_tool para interface gráfica${NC}"
-    
-    # Loop principal do menu
+run_fallback_loop() {
+    local gui_tool="$1"
     while true; do
-        local choice
-        choice=$(show_main_menu "$gui_tool")
-        
+        local choice=""
+        if [ "$gui_tool" = "kdialog" ]; then
+            choice=$(run_kdialog --title "Linux Install Scripts v1.1-stable" \
+                --menu "Selecione uma opção:" \
+                "1" "🚀 Selecionar e Instalar Ferramentas" \
+                "2" "📊 Estatísticas do Sistema" \
+                "3" "🗑️ Desinstalar Programas" \
+                "4" "🚪 Sair") || exit 0
+        else
+            choice=$(run_zenity --list \
+                --title="Linux Install Scripts v1.1-stable" \
+                --text="Selecione uma opção:" \
+                --width=560 --height=360 \
+                --column="Opção" --column="Descrição" \
+                "1" "🚀 Selecionar e Instalar Ferramentas (checklist)" \
+                "2" "📊 Estatísticas do Sistema" \
+                "3" "🗑️ Desinstalar Programas" \
+                "4" "🚪 Sair") || exit 0
+        fi
+
         case "$choice" in
-            "1")
-                install_programs "$gui_tool"
-                ;;
-            "2")
-                list_programs "$gui_tool"
-                ;;
-            "3")
-                uninstall_programs "$gui_tool"
-                ;;
-            "4")
-                backup_menu "$gui_tool"
-                ;;
-            "5")
-                show_statistics "$gui_tool"
-                ;;
-            "6")
-                show_help "$gui_tool"
-                ;;
-            "7")
-                if [ "$gui_tool" = "kdialog" ]; then
-                    run_kdialog --title "Saindo" \
-                        --msgbox "Obrigado por usar Linux Install Scripts!"
-                else
-                    run_zenity --info \
-                        --title="Saindo" \
-                        --text="Obrigado por usar Linux Install Scripts!"
-                fi
-                exit 0
-                ;;
-            *)
-                exit 0
-                ;;
+            "1") select_and_install "$gui_tool" ;;
+            "2") show_statistics "$gui_tool" ;;
+            "3") uninstall_programs "$gui_tool" ;;
+            *) exit 0 ;;
         esac
     done
 }
 
-# Executar função principal
+main() {
+    local forced_mode=""
+    case "${1:-}" in
+        "--gtk") forced_mode="gtk" ;;
+        "--zenity") forced_mode="zenity" ;;
+        "--kdialog") forced_mode="kdialog" ;;
+        "--help"|"-h")
+            show_cli_help
+            exit 0
+            ;;
+        "") ;;
+        *)
+            echo -e "${RED}❌ Opção inválida: $1${NC}"
+            show_cli_help
+            exit 1
+            ;;
+    esac
+
+    echo -e "${BLUE}🖥️  Linux Install Scripts - Instalador Gráfico v1.1-stable${NC}"
+    echo "============================================================"
+
+    # Verificar se há sessão gráfica (X11 ou Wayland)
+    if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+        echo -e "${RED}❌ Erro: Interface gráfica não disponível (DISPLAY/WAYLAND_DISPLAY ausentes).${NC}"
+        echo "Execute em um ambiente gráfico ou use a linha de comando:"
+        echo "  ./auto-install.sh    - Instalação automática"
+        echo "  ./uninstall.sh       - Desinstalação"
+        exit 1
+    fi
+
+    # Preferir interface moderna GTK 3 quando disponível
+    if [ "$forced_mode" = "gtk" ] || [ -z "$forced_mode" ]; then
+        if has_gtk_gui; then
+            echo -e "${GREEN}✅ Abrindo interface moderna GTK 3 (gui/installer_gui.py)...${NC}"
+            chmod +x "$GTK_APP" 2>/dev/null || true
+            exec python3 "$GTK_APP"
+        elif [ "$forced_mode" = "gtk" ]; then
+            echo -e "${RED}❌ GTK 3 (python3-gi) não disponível neste sistema.${NC}"
+            echo "   Debian/Ubuntu: sudo apt install python3-gi gir1.2-gtk-3.0"
+            echo "   openSUSE:      sudo zypper install python3-gobject-Gdk typelib-1_0-Gtk-3_0"
+            exit 1
+        fi
+    fi
+
+    # Fallback para Zenity / KDialog
+    local gui_tool=""
+    if [ "$forced_mode" = "zenity" ] || [ "$forced_mode" = "kdialog" ]; then
+        gui_tool="$forced_mode"
+    else
+        gui_tool=$(detect_fallback_tool)
+    fi
+
+    if [ "$gui_tool" = "none" ] || ! command -v "$gui_tool" &> /dev/null; then
+        if install_zenity; then
+            gui_tool="zenity"
+        else
+            echo -e "${RED}❌ Nenhuma ferramenta gráfica encontrada (GTK3, Zenity ou KDialog).${NC}"
+            exit 1
+        fi
+    fi
+
+    echo -e "${GREEN}✅ Usando $gui_tool (modo fallback interativo)${NC}"
+    run_fallback_loop "$gui_tool"
+}
+
 main "$@"
