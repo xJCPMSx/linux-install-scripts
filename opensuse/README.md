@@ -3,7 +3,7 @@
 [![openSUSE](https://img.shields.io/badge/openSUSE-Supported-blue.svg)](https://www.opensuse.org/)
 [![Leap](https://img.shields.io/badge/Leap-15.3+-green.svg)](https://www.opensuse.org/)
 [![Tumbleweed](https://img.shields.io/badge/Tumbleweed-Supported-blue.svg)](https://www.opensuse.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
@@ -19,62 +19,88 @@ Script automatizado para instalação de programas essenciais no openSUSE, inclu
 
 - **openSUSE Leap 15.3+**
 - **openSUSE Tumbleweed**
-- **SUSE Linux Enterprise**
 
 ## 🎯 Programas Instalados
 
 ### 🤖 **Ferramentas de IA (Novas na v1.1-stable)**
-- **Antigravity** - Ferramenta de IA via Python/PIP
-- **Claude Code** - CLI oficial da Anthropic para engenharia de software assistida por IA
+- **Antigravity** - CLI oficial de IA do Google (script oficial `agy`)
+- **OpenCode** - CLI de desenvolvimento via npm (`opencode`)
+- **Claude Code** - CLI oficial da Anthropic via npm (`@anthropic-ai/claude-code`)
 
 ### 🔧 **Ferramentas de Desenvolvimento**
-- **Compiladores:** GCC, G++, Make, CMake, Ninja
-- **Linguagens:** Java (OpenJDK), Node.js, npm, Python3
+- **Compiladores:** GCC, G++, Make, CMake, Ninja, Meson
+- **Dependências de desenvolvimento:** `glib2-devel`, `libgusb-devel`, `gobject-introspection-devel`, `cairo-devel`, `libopenssl-devel`, `libgudev-1_0-devel`, `gtk-doc`
+- **Linguagens:** Java (OpenJDK com fallback 21→17→11), Node.js, npm, Python3
 - **Controle de Versão:** Git
-- **Editores:** VSCode (Flatpak), Cursor (AppImage)
+- **Editores:** VSCode (repositório oficial Microsoft/Zypper + extensões), Cursor (AppImage extraído em `~/Applications/cursor/`)
 
 ### 🌐 **Navegadores**
-- **Google Chrome** - Navegador principal
-- **Brave Browser** - Navegador privado (via Flatpak)
-- **Firefox** - Navegador alternativo
+- **Google Chrome** - Navegador principal (repositório oficial RPM/Zypper)
+- **Brave Browser** - Navegador privado (Flatpak com fallback para RPM)
+- **Firefox** - Navegador alternativo (Flatpak com fallback para Zypper)
 
 ### 🎮 **Plataformas de Jogos & Otimização**
-- **Steam** - Maior plataforma de jogos para PC
-- **Lutris** - Gerenciador de jogos
-- **Heroic Games Launcher** - Cliente Epic Games e GOG
-- **Osu!** - Jogo de ritmo
+- **Steam** - Maior plataforma de jogos para PC (Zypper com fallback para Flatpak)
+- **Lutris** - Gerenciador de jogos (Zypper com fallback para Flatpak)
+- **Heroic Games Launcher** - Cliente Epic Games e GOG (Flatpak)
+- **Osu!** - Jogo de ritmo (Flatpak com fallback para AppImage)
+- **WinBoat** - Executa aplicativos Windows no Linux (AppImage + FreeRDP)
 - **GameMode** - Otimização de performance
-- **DXVK** - Compatibilidade DirectX para Vulkan
+- **DXVK** - Variáveis de ambiente e compatibilidade DirectX para Vulkan
 
 ### 🎵 **Multimídia**
 - **Spotify** - Streaming de música (Flatpak)
-- **yt-dlp** - Download de vídeos
+- **yt-dlp** - Download de vídeos (pip com fallback para Zypper)
 
 ### 🛠️ **Ferramentas & Drivers**
-- **AnyDesk** - Acesso remoto
-- **Docker e Docker Compose** - Containerização
-- **WireGuard** - VPN moderna
-- **Fastfetch** - Informações do sistema
+- **AnyDesk** - Acesso remoto (Flatpak)
+- **Docker e Docker Compose** - Containerização (pacotes do sistema via Zypper)
+- **Driver Oficial da Huion** - Driver para tablets Huion (`opensuse/huion/`)
+- **FreeRDP** - Protocolo RDP (dependência do WinBoat, Flatpak com fallback para Zypper)
+- **WireGuard** - VPN moderna (`wireguard-tools`)
+- **Fastfetch** - Informações do sistema (com fallback para Neofetch)
+- **Ferramentas divertidas (opcional):** `fortune`, `cowsay`, `cmatrix`, `nyancat`
 
 ### 🔒 **Segurança & OSINT**
-- **Nmap, Wireshark, John the Ripper, Hydra**
-- **SQLMap, Nikto, Hashcat, Gobuster**
-- **SpiderFoot, Sherlock, theHarvester, GHunt**
+- **Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng**
+- **SQLMap, Nikto, Hashcat, Gobuster, ffuf**
+- **SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, PhoneInfoga, Maigret, Holehe**
 
 ## 🚀 Como Usar
 
-### **📋 Instalação:**
+### **🎯 Instalação Automática (Recomendado):**
+```bash
+git clone https://github.com/xJCPMSx/linux-install-scripts.git
+cd linux-install-scripts
+./auto-install.sh
+```
+
+### **🖥️ Interface Gráfica:**
+```bash
+./gui-install.sh
+```
+
+### **📋 Instalação Manual:**
 ```bash
 cd opensuse
 chmod +x install-programs-opensuse.sh
 ./install-programs-opensuse.sh
+
+# Opções úteis do script openSUSE
+./install-programs-opensuse.sh --test   # Testar repositórios sem instalar
+./install-programs-opensuse.sh --help   # Mostrar ajuda
+```
+
+### **🗑️ Desinstalação:**
+```bash
+# Na raiz do projeto
+./uninstall.sh
 ```
 
 ## 🐳 Docker e Docker Compose
 
 ### **🔧 Instalação Automática:**
-- **Docker CE** instalado via repositório oficial
-- **Docker Compose** disponível como plugin
+- **Docker e Docker Compose** instalados via pacotes oficiais do sistema (`zypper`)
 - **Usuário adicionado ao grupo docker** (uso sem sudo após reboot)
 - **Serviço habilitado e iniciado** automaticamente
 
@@ -87,14 +113,16 @@ docker run hello-world
 
 **⚠️ Importante:** Faça logout/login (ou reboot) após a instalação para usar Docker sem sudo.
 
-## 🎮 Otimização para Jogos
+## 🎮 Otimização para Jogos e Sistema
 
 ### **🔧 Configurações Automáticas:**
 - **GameMode** - Otimização de CPU/GPU para jogos
-- **DXVK** - Tradução DirectX para Vulkan
-- **Mesa Drivers** - Drivers otimizados
-- **Vulkan** - API gráfica moderna
-- **VAR_HANDLE** - Correções para jogos Windows
+- **DXVK** - Variáveis de ambiente para tradução DirectX→Vulkan (`DXVK_ASYNC=1`)
+- **Mesa Drivers & Vulkan** - Drivers gráficos, `vulkan-tools` e `vulkan-validationlayers`
+- **Gráficos Intel (`fix_intel_graphics`)** - Detecta GPU Intel, adiciona `i915.enable_psr=0` no GRUB, remove `xf86-video-intel` legado e instala `Mesa-libva`/`intel-vaapi-driver`
+- **Swap com zram (`zstd`)** e arquivos `sysctl` idempotentes em `/etc/sysctl.d/`
+- **KDE Plasma (`optimize_kde`)** - Desativa KDE Wallet, otimiza KWin/Qt e permissões do Flatpak quando KDE é detectado
+- **Sistema** - Habilita `fstrim.timer` (TRIM para SSD), ajusta `GRUB_TIMEOUT=3` e desabilita serviços desnecessários (`bluetooth`, `cups`, `avahi-daemon`)
 
 ### **💡 Configurações Adicionais:**
 ```bash
@@ -154,8 +182,8 @@ nmap 192.168.1.1
 # Scan completo
 nmap -sV -sC -p- 192.168.1.1
 
-# Scan de rede
-nmap -sP 192.168.1.0/24
+# Scan de rede (descoberta de hosts)
+nmap -sn 192.168.1.0/24
 ```
 
 ### **📡 Wireshark - Analisador de Pacotes**
@@ -195,15 +223,13 @@ sqlmap -u "http://alvo.com/pagina.php?id=1" -D db -T usuarios --dump
 
 ### **📂 Localização das Ferramentas**
 
-As ferramentas OSINT são instaladas em `~/osint-tools/`:
+As ferramentas OSINT são instaladas em `~/osint-tools/` (e via `pipx`) e disponibilizadas globalmente em `~/.local/bin` via `PATH`:
 
 ```
 ~/osint-tools/
 ├── sherlock/
 ├── theHarvester/
-├── maigret/
-├── holehe/
-├── GHunt/
+├── recon-ng/
 ├── phoneinfoga/
 └── spiderfoot/
 ```
@@ -211,50 +237,50 @@ As ferramentas OSINT são instaladas em `~/osint-tools/`:
 ### **🔎 Sherlock**
 
 ```bash
-python3 ~/osint-tools/sherlock/sherlock.py usuario
-python3 ~/osint-tools/sherlock/sherlock.py usuario --json --output resultados.txt
+sherlock usuario
+sherlock usuario --output resultados.txt
 ```
 
 ### **🌐 theHarvester**
 
 ```bash
-theHarvester -d exemplo.com -b google
+theHarvester -d exemplo.com -b duckduckgo
 theHarvester -d exemplo.com -b all -f resultados.html
 ```
 
 ### **🎯 Maigret**
 
 ```bash
-python3 ~/osint-tools/maigret/maigret.py usuario
-python3 ~/osint-tools/maigret/maigret.py usuario -v
+maigret usuario
+maigret usuario -v
 ```
 
 ### **📧 Holehe**
 
 ```bash
-python3 ~/osint-tools/holehe/holehe.py email@exemplo.com
-python3 ~/osint-tools/holehe/holehe.py email@exemplo.com --json
+holehe email@exemplo.com
+holehe email@exemplo.com --only-used
 ```
 
 ### **📱 GHunt**
 
 ```bash
-python3 ~/osint-tools/GHunt/ghunt.py email@exemplo.com
-python3 ~/osint-tools/GHunt/ghunt.py --check
+ghunt email email@exemplo.com
+ghunt login
 ```
 
 ### **📞 PhoneInfoga**
 
 ```bash
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999 -i
+phoneinfoga scan -n +5511999999999
+phoneinfoga scanners
 ```
 
 ### **🕷️ SpiderFoot**
 
 ```bash
-sf -s 192.168.1.1
-sfcli -s example.com -M sfp_arin -M sfp_dnsresolv
+sf -l 127.0.0.1:5001
+sfcli -s http://127.0.0.1:5001
 ```
 
 **Acesse:** http://localhost:5001 para interface web
@@ -270,32 +296,56 @@ Edite `../config/config.conf` para personalizar:
 INSTALL_ANYDESK=true
 INSTALL_SPOTIFY=true
 INSTALL_VSCODE=true
+INSTALL_CURSOR=true
 INSTALL_CHROME=true
 INSTALL_BRAVE=true
 INSTALL_FIREFOX=true
 INSTALL_JAVA=true
 INSTALL_NODEJS=true
-INSTALL_STEAM=true
-INSTALL_DOCKER=true
-INSTALL_ANTIGRAVITY=true
-INSTALL_CLAUDE_CODE=true
-
-[GAMING]
+INSTALL_OSU=true
 INSTALL_STEAM=true
 INSTALL_LUTRIS=true
 INSTALL_HEROIC=true
+INSTALL_DOCKER=true
+INSTALL_HUION_DRIVER=true
+INSTALL_WIREGUARD=true
+INSTALL_YTDLP=true
+INSTALL_FUN_TOOLS=true
+INSTALL_ANTIGRAVITY=true
+INSTALL_OPENCODE=true
+INSTALL_CLAUDE_CODE=true
+
+[GAMING]
+INSTALL_WINBOAT=true
 ENABLE_GAMEMODE=true
+
+[SECURITY]
+INSTALL_SECURITY_TOOLS=true
+
+[OSINT]
+INSTALL_OSINT_TOOLS=true
+
+[SYSTEM_OPTIMIZATIONS]
+ENABLE_TRIM=true
+OPTIMIZE_SWAP=true
+ENABLE_ZRAM=true
+DISABLE_UNNECESSARY_SERVICES=true
+OPTIMIZE_BOOT_TIME=true
+
+[GAMING_OPTIMIZATIONS]
+ENABLE_GAMING_OPTIMIZATIONS=true
+INSTALL_MESA_DRIVERS=true
 ENABLE_VULKAN=true
 ```
 
 ## 📝 Notas
 
-- ✅ Suporte ao openSUSE Leap e Tumbleweed
-- ✅ Otimização automática para jogos
+- ✅ Suporte ao openSUSE Leap e Tumbleweed (detecção automática de repositório Snappy)
+- ✅ Otimização automática para jogos, gráficos Intel, KDE Plasma e zram
 - ✅ Retrocompatibilidade mantida
-- ✅ Ferramentas de Segurança e OSINT inclusas
-- ⚠️ Reboot recomendado após Docker
+- ✅ Ferramentas de Segurança e OSINT inclusas e expostas globalmente em `~/.local/bin`
+- ⚠️ Reboot recomendado após Docker e Driver Huion
 
 ## 📄 Licença
 
-MIT - See [LICENSE](../LICENSE)
+MIT - Veja [LICENSE](../LICENSE)

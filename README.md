@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/Version-1.1--stable-green.svg" alt="Version">
   <img src="https://img.shields.io/badge/Linux-Supported-brightgreen.svg" alt="Linux">
   <img src="https://img.shields.io/badge/Debian-11%20%7C%2012%20%7C%2013-A80030?logo=debian" alt="Debian">
-  <img src="https://img.shields.io/badge/Ubuntu-26.04%2B-E95420?logo=ubuntu" alt="Ubuntu">
+  <img src="https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?logo=ubuntu" alt="Ubuntu">
   <img src="https://img.shields.io/badge/openSUSE-Supported-35B44A?logo=opensuse" alt="openSUSE">
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License">
 </p>
@@ -24,11 +24,10 @@ Coleção de scripts automatizados para instalação de programas essenciais em 
 ### **openSUSE**
 - ✅ **openSUSE Leap 15.3+**
 - ✅ **openSUSE Tumbleweed**
-- ✅ **SUSE Linux Enterprise**
 
 ### **Debian/Ubuntu**
 - ✅ **Debian 11+** (Bullseye, Bookworm, Trixie)
-- ✅ **Ubuntu 26.04+** (LTS e não-LTS)
+- ✅ **Ubuntu 24.04+** (incluindo 26.04 LTS e não-LTS)
 - ✅ **Linux Mint 20+**
 - ✅ **Pop!_OS 24.04+**
 - ✅ **Elementary OS 6+**
@@ -43,14 +42,30 @@ Coleção de scripts automatizados para instalação de programas essenciais em 
 git clone https://github.com/xJCPMSx/linux-install-scripts.git
 cd linux-install-scripts
 ./auto-install.sh
+
+# Opções úteis do auto-install.sh
+./auto-install.sh --test-detect   # Testar detecção da distro sem instalar
+./auto-install.sh --version       # Mostrar versão
+./auto-install.sh --help          # Mostrar ajuda
+```
+
+### **🖼️ Interface Gráfica (GTK 3 com fallback Zenity / KDialog):**
+```bash
+# Abre a interface moderna com categorias, busca, perfis e seleção por ferramenta
+./gui-install.sh
+
+# Opções úteis
+./gui-install.sh --gtk       # Forçar interface GTK 3
+./gui-install.sh --zenity    # Forçar checklist via Zenity
+./gui-install.sh --kdialog   # Forçar checklist via KDialog
 ```
 
 ### **📋 Instalação Manual por Distribuição:**
 
-| Distribuição | Script | Status |
-|--------------|--------|--------|
-| **Debian/Ubuntu** | `debian/install-programs-debian.sh` | ✅ Estável v1.1 |
-| **openSUSE** | `opensuse/install-programs-opensuse.sh` | ✅ Estável v1.1 |
+| Distribuição | Script | Documentação | Status |
+|--------------|--------|--------------|--------|
+| **Debian/Ubuntu** | `debian/install-programs-debian.sh` | [debian/README.md](debian/README.md) | ✅ Estável v1.1 |
+| **openSUSE** | `opensuse/install-programs-opensuse.sh` | [opensuse/README.md](opensuse/README.md) | ✅ Estável v1.1 |
 
 ### **🗑️ Desinstalação:**
 ```bash
@@ -61,6 +76,9 @@ cd linux-install-scripts
 
 ```
 .
+├── .github/
+│   └── workflows/
+│       └── ci.yml            # Pipeline CI (ShellCheck e teste de detecção)
 ├── auto-install.sh           # Detecção automática de distribuição
 ├── CHANGELOG.md              # Histórico de versões
 ├── config/
@@ -71,12 +89,14 @@ cd linux-install-scripts
 │   ├── README-EN.md
 │   └── README.md
 ├── docker/
-│   ├── docker-compose.yml
-│   └── Dockerfile
-├── gui-install.sh            # Interface gráfica
+│   ├── docker-compose.yml    # Ambiente containerizado (portas 3000, 5000, 8080)
+│   └── Dockerfile            # Imagem base Ubuntu 22.04
+├── gui/
+│   └── installer_gui.py      # Interface gráfica moderna GTK 3
+├── gui-install.sh            # Launcher GUI (GTK 3 + fallback Zenity / KDialog)
 ├── LICENSE
 ├── opensuse/
-│   ├── huion/
+│   ├── huion/                # Driver oficial da Huion
 │   ├── install-programs-opensuse.sh
 │   ├── README-EN.md
 │   └── README.md
@@ -90,36 +110,39 @@ cd linux-install-scripts
 ### **🚀 Instalação Inteligente:**
 - ✅ Detecção automática de distribuição Linux
 - ✅ Instalação seletiva - apenas programas não instalados
+- ✅ Configuração personalizável via `config/config.conf`
 - ✅ Fallback robusto - múltiplas fontes (repositórios, Flatpak, Snap, AppImage)
 - ✅ Limpeza automática de conflitos de repositórios
 - ✅ Mensagens informativas durante todo o processo
 
 ### **🤖 Ferramentas de IA (v1.1-stable):**
-- ✅ Cursor - Editor de código com IA (AI Code Editor)
-- ✅ Antigravity - Ferramenta de IA via Python/PIP
-- ✅ Claude Code - CLI oficial da Anthropic para engenharia de software assistida por IA
-- ✅ OpenCode - Extensões de desenvolvimento
+- ✅ Cursor - Editor de código com IA (`.deb` no Debian/Ubuntu; AppImage extraído no openSUSE)
+- ✅ Antigravity - CLI oficial de IA do Google (repositório APT no Debian/Ubuntu; script oficial `agy` no openSUSE)
+- ✅ Claude Code - CLI oficial da Anthropic via npm (`@anthropic-ai/claude-code`)
+- ✅ OpenCode - CLI de desenvolvimento via npm (somente openSUSE)
 
 ### **🖥️ Ferramentas do Sistema:**
-- ✅ Fastfetch/Neofetch - Informações do sistema (detecção automática)
+- ✅ Fastfetch/Neofetch - Informações do sistema (detecção automática com fallback)
 - ✅ yt-dlp - Download de vídeos
 - ✅ Docker e Docker Compose - Containerização
+- ✅ Ferramentas divertidas - `fortune`, `cowsay`, `cmatrix`, `nyancat` (opcional)
 
 ### **🔒 Segurança & OSINT:**
 - ✅ Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng
 - ✅ SQLMap, Nikto, Hashcat, Gobuster, ffuf
-- ✅ SpiderFoot, Sherlock, theHarvester, GHunt, Holehe, Maigret, PhoneInfoga
+- ✅ SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, Holehe, Maigret, PhoneInfoga
 
 ### **🎮 Otimização para Jogos:**
 - ✅ Steam, Lutris, Heroic, Osu!, WinBoat
 - ✅ GameMode, DXVK, Vulkan (retrocompatível)
-- ✅ Otimização de GPU e Memória
+- ✅ Otimização de GPU, Memória e gráficos Intel (openSUSE)
 
 ### **🔧 Configuração Automática:**
-- ✅ Docker e Docker Compose com usuário no grupo
+- ✅ Docker e Docker Compose com usuário no grupo `docker`
 - ✅ Driver Oficial da Huion para tablets
 - ✅ WireGuard VPN
-- ✅ TRIM automático para SSDs
+- ✅ Swap otimizado com **zram** (`zstd`) e `sysctl` idempotente em `/etc/sysctl.d/`
+- ✅ TRIM automático para SSDs e otimizações de KDE Plasma (quando detectado)
 - ✅ Java, Git, Node.js configurados automaticamente
 
 ## 📖 Guias de Uso Rápido
@@ -131,10 +154,10 @@ As ferramentas de OSINT e Segurança são instaladas em:
 ~/osint-tools/
 ```
 
-**Ferramentas disponíveis globalmente:**
-- `sherlock`, `maigret`, `holehe` → Execute via `python3 ~/osint-tools/ferramenta.py`
-- `theHarvester` → Disponível globalmente via pip
-- `sf` (SpiderFoot) → Disponível globalmente via pip
+**Ferramentas disponíveis globalmente (via `~/.local/bin` no `PATH`):**
+- `sherlock`, `maigret`, `holehe`, `ghunt`
+- `theHarvester`, `recon-ng`, `phoneinfoga`
+- `spiderfoot` / `sf` e `sfcli`
 
 ---
 
@@ -142,23 +165,23 @@ As ferramentas de OSINT e Segurança são instaladas em:
 
 ```bash
 # Busca básica
-python3 ~/osint-tools/sherlock/sherlock.py usuario
+sherlock usuario
 
-# Saída JSON
-python3 ~/osint-tools/sherlock/sherlock.py usuario --json
+# Salvar resultados em CSV
+sherlock usuario --csv
 
-# Salvar resultados
-python3 ~/osint-tools/sherlock/sherlock.py usuario --output resultados.txt
+# Salvar resultados em arquivo
+sherlock usuario --output resultados.txt
 ```
 
 ### **🕷️ SpiderFoot - OSINT Automatizado**
 
 ```bash
 # Iniciar interface web (porta 5001)
-sf -s 127.0.0.1
+sf -l 127.0.0.1:5001
 
-# CLI
-sfcli -s example.com -M sfp_arin -M sfp_dnsresolv
+# CLI conectado ao servidor
+sfcli -s http://127.0.0.1:5001
 ```
 **Acesse:** http://localhost:5001 para interface gráfica
 
@@ -166,20 +189,20 @@ sfcli -s example.com -M sfp_arin -M sfp_dnsresolv
 
 ```bash
 # Busca detalhada
-python3 ~/osint-tools/maigret/maigret.py usuario
+maigret usuario
 
-# Com screenshots
-python3 ~/osint-tools/maigret/maigret.py usuario -v
+# Modo verbose
+maigret usuario -v
 ```
 
 ### **📞 PhoneInfoga - OSINT de Telefone**
 
 ```bash
 # Scan básico
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999
+phoneinfoga scan -n +5511999999999
 
-# Scan completo
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999 -i
+# Listar scanners disponíveis
+phoneinfoga scanners
 ```
 
 ### **🛡️ Nmap - Scanner de Rede**
@@ -191,8 +214,8 @@ nmap 192.168.1.1
 # Scan completo com detecção de serviços
 nmap -sV -sC -p- 192.168.1.1
 
-# Scan de rede inteira
-nmap -sP 192.168.1.0/24
+# Scan de rede inteira (descoberta de hosts)
+nmap -sn 192.168.1.0/24
 ```
 
 ### **💉 SQLMap - SQL Injection**
@@ -229,11 +252,11 @@ O script detecta automaticamente o sistema operacional e instala a ferramenta de
 | Sistema | Ferramenta |
 |---------|------------|
 | **Debian 13+** | Fastfetch |
-| **Ubuntu 26.04+** | Fastfetch |
+| **Ubuntu 24.04+ (incl. 26.04)** | Fastfetch |
 | **Debian 11/12** | Neofetch (fallback) |
-| **openSUSE** | Fastfetch |
+| **openSUSE** | Fastfetch (fallback para Neofetch) |
 
-**Lógica implementada:**
+**Lógica implementada (Debian/Ubuntu):**
 ```bash
 source /etc/os-release
 if [[ "$ID" == "debian" && "${VERSION_ID%%.*}" -ge 13 ]] || [[ "$ID" == "ubuntu" && "${VERSION_ID%%.*}" -ge 24 ]]; then
@@ -245,18 +268,34 @@ fi
 
 ---
 
+## 🐳 Ambiente Docker e CI
+
+O repositório inclui um ambiente containerizado de testes/desenvolvimento em `docker/` e validação automatizada via GitHub Actions (`.github/workflows/ci.yml` com `shellcheck` e `./auto-install.sh --test-detect`):
+
+```bash
+# Construir e subir o ambiente Docker
+cd docker
+docker compose up -d linux-install-scripts
+
+# Executar o serviço de teste de detecção
+docker compose run --rm test-environment
+```
+
+---
+
 ## 📝 Notas Importantes
 
 - ✅ Scripts testados e funcionais (v1.1-stable)
 - ✅ Retrocompatibilidade com Debian 11, Ubuntu 24.04+
 - ✅ Suporte completo ao Debian 13 (Trixie)
-- ✅ Ferramentas de IA: Cursor, Antigravity, Claude Code
+- ✅ Ferramentas de IA: Cursor, Antigravity, Claude Code (e OpenCode no openSUSE)
 - ✅ Fallback inteligente para Fastfetch/Neofetch
+- ✅ Swap com zram (`zstd`) e `sysctl` idempotente em `/etc/sysctl.d/`
 - ⚠️ Reinicialização recomendada após Docker e Driver Huion
 
 ## 📄 Licença
 
-Este projeto está sob a licença MIT. See [LICENSE](LICENSE) for more details.
+Este projeto está sob a licença MIT. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.
 
 ---
 

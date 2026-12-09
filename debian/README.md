@@ -1,8 +1,8 @@
 # Script de Instalação Automática - Debian/Ubuntu
 
-[![Debian](https://img.shields.io/badge/Debian-11%2B-13%2B-A80030?style=flat&logo=debian)](https://www.debian.org/)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04%2B-E95420?style=flat&logo=ubuntu)](https://ubuntu.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Debian](https://img.shields.io/badge/Debian-11%20%7C%2012%20%7C%2013-A80030?style=flat&logo=debian)](https://www.debian.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?style=flat&logo=ubuntu)](https://ubuntu.com/)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
@@ -27,42 +27,43 @@ Script automatizado para instalação de programas essenciais em sistemas basead
 ## 🎯 Programas Instalados
 
 ### 🤖 **Ferramentas de IA (Novas na v1.1-stable)**
-- **Antigravity** - Ferramenta de IA via Python/PIP
-- **Claude Code** - CLI oficial da Anthropic para engenharia de software assistida por IA
-- **OpenCode** - Extensões para desenvolvimento (opcional)
+- **Antigravity** - CLI oficial de IA do Google (via repositório APT oficial)
+- **Claude Code** - CLI oficial da Anthropic via npm (`@anthropic-ai/claude-code`)
 
 ### 🔧 **Ferramentas de Desenvolvimento**
 - **Compiladores:** GCC, G++, Make, CMake, Ninja, build-essential
-- **Linguagens:** Java (OpenJDK com fallback automático), Node.js, npm, Python3, pip
+- **Dependências de desenvolvimento:** `libglib2.0-dev`, `libcairo2-dev`, `libssl-dev`, `libgusb-dev`, `libgirepository1.0-dev`, `libgudev-1.0-dev`, `gtk-doc-tools`
+- **Linguagens:** Java (OpenJDK com fallback automático 11→17→21→25→default), Node.js, npm, Python3, pip
 - **Controle de Versão:** Git
-- **Editores:** VSCode (via Flatpak), Cursor (AppImage - Editor com IA)
+- **Editores:** VSCode (via Flatpak), Cursor (pacote `.deb` oficial - Editor com IA)
 
 ### 🌐 **Navegadores**
-- **Google Chrome** - Navegador principal (.deb oficial)
-- **Brave Browser** - Navegador privado (via Flatpak)
-- **Firefox** - Navegador alternativo
+- **Google Chrome** - Navegador principal (repositório APT oficial)
+- **Brave Browser** - Navegador privado (Flatpak com fallback para repositório APT)
+- **Firefox** - Navegador alternativo (APT)
 
 ### 🎮 **Plataformas de Jogos & Otimização**
-- **Steam** - Maior plataforma de distribuição de jogos para PC
-- **Lutris** - Gerenciador de jogos (Steam, GOG, Epic, Emuladores, etc.)
-- **Heroic Games Launcher** - Cliente para Epic Games Store e GOG
-- **Osu!** - Jogo de ritmo (AppImage)
-- **WinBoat** - Executa aplicativos Windows no Linux
+- **Steam** - Maior plataforma de distribuição de jogos para PC (APT com fallback para Flatpak)
+- **Lutris** - Gerenciador de jogos (APT com fallback para Flatpak)
+- **Heroic Games Launcher** - Cliente para Epic Games Store e GOG (Flatpak)
+- **Osu!** - Jogo de ritmo (Flatpak com fallback para AppImage)
+- **WinBoat** - Executa aplicativos Windows no Linux (AppImage)
 - **GameMode** - Otimização de performance para jogos
-- **DXVK** - Compatibilidade DirectX para Vulkan
+- **DXVK** - Variáveis de ambiente e compatibilidade DirectX para Vulkan
 - **Vulkan** - API gráfica moderna (retrocompatível com Debian 11/12)
 
 ### 🎵 **Multimídia**
-- **Spotify** - Streaming de música (Flatpak→Snap→Repositório com fallback)
-- **yt-dlp** - Download de vídeos (sucessor do youtube-dl)
+- **Spotify** - Streaming de música (Flatpak; detecta instalações prévias via Flatpak/APT/Snap)
+- **yt-dlp** - Download de vídeos (via pip com fallback para APT)
 
 ### 🛠️ **Ferramentas & Drivers**
-- **AnyDesk** - Acesso remoto (.deb oficial)
-- **Docker e Docker Compose** - Containerização
+- **AnyDesk** - Acesso remoto (Flatpak)
+- **Docker e Docker Compose** - Containerização (repositório oficial Docker CE + plugin `docker compose`)
 - **Driver Oficial da Huion** - Driver para tablets Huion (Kamvas, Inspiroy, etc.)
 - **WireGuard** - VPN moderna e segura
-- **FreeRDP 3** - Protocolo RDP moderno (essencial para WinBoat no Debian 13)
-- **Fastfetch** - Ferramenta de informações do sistema (padrão no Debian 13, fallback para Neofetch em sistemas antigos)
+- **FreeRDP 3** - Protocolo RDP moderno (`freerdp3-x11`, com fallback `freerdp2-x11`, dependência do WinBoat)
+- **Fastfetch** - Ferramenta de informações do sistema (Debian 13+ e Ubuntu 24.04+, fallback para Neofetch em sistemas antigos)
+- **Ferramentas divertidas (opcional):** `fortune-mod`, `cowsay`, `cmatrix`, `nyancat`
 
 ### 🔒 **Segurança & OSINT (Kali Linux Tools)**
 - **Nmap** - Scanner de rede
@@ -73,11 +74,12 @@ Script automatizado para instalação de programas essenciais em sistemas basead
 - **SQLMap** - SQL Injection
 - **Nikto** - Scanner web
 - **Hashcat** - Quebra de hash
-- **Gobuster** - Directory/DNS bruteforce
-- **ffuf** - Fuzzing web
+- **Gobuster** - Directory/DNS bruteforce (Go, linkado em `~/.local/bin`)
+- **ffuf** - Fuzzing web (Go, linkado em `~/.local/bin`)
 - **SpiderFoot** - Automação OSINT
 - **Sherlock** - Busca de username em redes sociais
 - **theHarvester** - Coleta de emails e informações
+- **Recon-ng** - Framework de reconhecimento OSINT
 - **GHunt** - OSINT de contas Google
 - **PhoneInfoga** - OSINT de números de telefone
 - **Maigret** - Busca avançada de username
@@ -133,9 +135,11 @@ chmod +x install-programs-debian.sh
 - ✅ **Java** com fallback múltiplo automático
 - ✅ **Git** preparado para uso com SSH
 - ✅ **Docker** com usuário adicionado ao grupo
-- ✅ **Extensões VSCode** instaladas automaticamente
-- ✅ **Otimização automática** para jogos (GameMode, DXVK, Vulkan)
-- ✅ **Habilitar TRIM** automaticamente para SSDs
+- ✅ **Extensões VSCode** instaladas automaticamente (nativo ou Flatpak)
+- ✅ **Otimização automática** para jogos (Mesa, GPU, GameMode, DXVK, Vulkan)
+- ✅ **Swap otimizado com zram (`zstd`)** e arquivos `sysctl` idempotentes em `/etc/sysctl.d/`
+- ✅ **Otimizações de KDE Plasma** (desativa KDE Wallet, configura KWin/Qt/Flatpak quando KDE é detectado)
+- ✅ **Habilitar TRIM** automaticamente para SSDs e ajustar `GRUB_TIMEOUT=3`
 - ✅ **Desabilitar serviços desnecessários** (bluetooth, cups, avahi-daemon)
 
 ## 🗂️ Estrutura do Projeto
@@ -154,7 +158,9 @@ chmod +x install-programs-debian.sh
 ├── docker/
 │   ├── docker-compose.yml
 │   └── Dockerfile
-├── gui-install.sh            # Interface gráfica
+├── gui/
+│   └── installer_gui.py      # Interface gráfica moderna GTK 3
+├── gui-install.sh            # Launcher GUI (GTK 3 + fallback Zenity / KDialog)
 ├── LICENSE
 ├── opensuse/
 │   ├── huion/
@@ -274,8 +280,8 @@ nmap -p 22,80,443 192.168.1.1
 # Scan completo com detecção de serviços e versões
 nmap -sV -sC -p- 192.168.1.1
 
-# Scan de rede inteira
-nmap -sP 192.168.1.0/24
+# Scan de rede inteira (descoberta de hosts)
+nmap -sn 192.168.1.0/24
 
 # Scan stealthy (SYN)
 nmap -sS 192.168.1.1
@@ -326,7 +332,7 @@ hydra -l admin -P wordlist.txt 192.168.1.1 http-post-form "/login:user=^USER^&pa
 hydra -l ftp -P wordlist.txt ftp://192.168.1.1
 
 # Brute force em MySQL
-hydla -l root -P wordlist.txt 192.168.1.1 mysql
+hydra -l root -P wordlist.txt 192.168.1.1 mysql
 
 # Usar arquivo de usuários
 hydra -L usuarios.txt -P wordlist.txt ssh://192.168.1.1
@@ -360,23 +366,21 @@ sqlmap -u "http://alvo.com/pagina.php?id=1" --tor --tor-type=SOCKS5
 
 ### **📂 Localização das Ferramentas**
 
-As ferramentas OSINT são instaladas em `~/osint-tools/` e disponíveis via PATH:
+As ferramentas OSINT são instaladas em `~/osint-tools/` (e via `pipx`) e disponibilizadas globalmente em `~/.local/bin` via `PATH`:
 
 ```
 ~/osint-tools/
 ├── sherlock/          # Sherlock
-├── theHarvester/     # theHarvester
-├── maigret/           # Maigret
-├── holehe/            # Holehe
-├── GHunt/             # GHunt
+├── theHarvester/      # theHarvester
+├── recon-ng/          # Recon-ng
 ├── phoneinfoga/       # PhoneInfoga
 └── spiderfoot/        # SpiderFoot
 ```
 
 **Ferramentas disponíveis globalmente:**
-- Sherlock, Maigret, Holehe: `python3 ~/osint-tools/ferramenta.py`
-- theHarvester: `theHarvester` (global via pip)
-- SpiderFoot: `sf` (global via pip)
+- `sherlock`, `maigret`, `holehe`, `ghunt`
+- `theHarvester`, `recon-ng`, `phoneinfoga`
+- `spiderfoot` / `sf` e `sfcli`
 
 ### **🔎 Sherlock - Busca de Username**
 
@@ -384,16 +388,16 @@ Encontre contas em redes sociais por username.
 
 ```bash
 # Busca básica
-python3 ~/osint-tools/sherlock/sherlock.py usuario
+sherlock usuario
 
-# Busca com saída em JSON
-python3 ~/osint-tools/sherlock/sherlock.py usuario --json
+# Busca com saída em CSV
+sherlock usuario --csv
 
-# Busca com threading paralelo
-python3 ~/osint-tools/sherlock/sherlock.py usuario --timeout 1
+# Busca com timeout personalizado
+sherlock usuario --timeout 10
 
-# Buscar em todas as redes
-python3 ~/osint-tools/sherlock/sherlock.py usuario --output resultados.txt
+# Salvar resultados em arquivo
+sherlock usuario --output resultados.txt
 ```
 
 ### **🌐 theHarvester - Coleta de Emails**
@@ -401,20 +405,20 @@ python3 ~/osint-tools/sherlock/sherlock.py usuario --output resultados.txt
 Colete emails, subdomínios e IPs de fontes públicas.
 
 ```bash
-# Coleta básica de emails
-theHarvester -d exemplo.com -b google
+# Coleta básica de emails/subdomínios
+theHarvester -d exemplo.com -b duckduckgo
 
-# Múltiplas fontes
-theHarvester -d exemplo.com -b google,bing,linkedin
+# Múltiplas fontes públicas
+theHarvester -d exemplo.com -b crtsh,hackertarget,yahoo
 
-# Coleta de subdomínios
+# Coleta com DNS lookup
 theHarvester -d exemplo.com -b shodan -n
 
 # Salvar resultados
 theHarvester -d exemplo.com -b all -f resultados.html
 
 # Limite de resultados
-theHarvester -d exemplo.com -b google -l 100
+theHarvester -d exemplo.com -b duckduckgo -l 100
 ```
 
 ### **🎯 Maigret - Busca Avançada de Username**
@@ -423,19 +427,19 @@ Versão avançada do Sherlock com mais plataformas.
 
 ```bash
 # Busca básica
-python3 ~/osint-tools/maigret/maigret.py usuario
+maigret usuario
 
-# Busca detalhada com screenshots
-python3 ~/osint-tools/maigret/maigret.py usuario -v
+# Busca detalhada (verbose)
+maigret usuario -v
 
-# Busca sem progresso bar
-python3 ~/osint-tools/maigret/maigret.py usuario --no-progress
+# Busca sem barra de progresso
+maigret usuario --no-progressbar
 
 # Salvar em JSON
-python3 ~/osint-tools/maigret/maigret.py usuario --json -o resultados.json
+maigret usuario -J simple
 
 # Usar proxy
-python3 ~/osint-tools/maigret/maigret.py usuario --proxy socks5://127.0.0.1:9050
+maigret usuario --proxy socks5://127.0.0.1:9050
 ```
 
 ### **📧 Holehe - Verificação de Email**
@@ -444,16 +448,16 @@ Verifique se um email existe em mais de 120 serviços.
 
 ```bash
 # Verificação básica
-python3 ~/osint-tools/holehe/holehe.py email@exemplo.com
+holehe email@exemplo.com
 
-# Saída em JSON
-python3 ~/osint-tools/holehe/holehe.py email@exemplo.com --json
+# Apenas serviços encontrados
+holehe email@exemplo.com --only-used
 
-# Apenas serviços que encontraram
-python3 ~/osint-tools/holehe/holehe.py email@exemplo.com --found
+# Sem cores no terminal
+holehe email@exemplo.com --no-color
 
 # Timeout personalizado
-python3 ~/osint-tools/holehe/holehe.py email@exemplo.com --timeout 5
+holehe email@exemplo.com -T 5
 ```
 
 ### **📱 GHunt - OSINT de Contas Google**
@@ -462,16 +466,13 @@ Extraia informações de contas Google pelo email ou ID.
 
 ```bash
 # Informações por email
-python3 ~/osint-tools/GHunt/ghunt.py email@exemplo.com
+ghunt email email@exemplo.com
 
 # Informações por ID do Google
-python3 ~/osint-tools/GHunt/ghunt.py 1182...ID
+ghunt gaia 1182...ID
 
-# MODO interativo
-python3 ~/osint-tools/GHunt/ghunt.py
-
-# Check de cookies (necessário para algumas funções)
-python3 ~/osint-tools/GHunt/ghunt.py --check
+# Autenticação / configurar cookies
+ghunt login
 ```
 
 ### **📞 PhoneInfoga - OSINT de Telefone**
@@ -480,16 +481,13 @@ Colete informações sobre números de telefone.
 
 ```bash
 # Scan básico
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999
+phoneinfoga scan -n +5511999999999
 
-# Scan com reconhecimento completo
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999 -i
+# Listar scanners disponíveis
+phoneinfoga scanners
 
-# Apenas informações falsas (VoIP)
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999 --use-numverify
-
-# Formato específico
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n "+55 11 99999-9999" -f dados.json
+# Iniciar interface web
+phoneinfoga serve -p 5000
 ```
 
 ### **🕷️ SpiderFoot - Automação OSINT**
@@ -498,16 +496,13 @@ Interface web para OSINT automatizado.
 
 ```bash
 # Iniciar interface web (porta 5001)
-sf -s 192.168.1.1
+sf -l 127.0.0.1:5001
 
-# Módulo CLI
-sfcli -s 192.168.1.1 -m sfp_spider
+# Scan via linha de comando
+sf -s example.com -m sfp_arin,sfp_dnsresolve
 
-# Scan rápido
-sfcli -s example.com -M sfp_arin -M sfp_dnsresolv -M sfp_email
-
-# Exportar resultados
-sfcli -s example.com -f json > resultados.json
+# Conectar via CLI ao servidor web
+sfcli -s http://127.0.0.1:5001
 ```
 
 **Acesse:** http://localhost:5001 para interface gráfica
@@ -531,11 +526,32 @@ INSTALL_JAVA=true
 INSTALL_NODEJS=true
 INSTALL_OSU=true
 INSTALL_STEAM=true
+INSTALL_LUTRIS=true
+INSTALL_HEROIC=true
 INSTALL_DOCKER=true
 INSTALL_HUION_DRIVER=true
+INSTALL_WIREGUARD=true
 INSTALL_YTDLP=true
+INSTALL_FUN_TOOLS=true
 INSTALL_ANTIGRAVITY=true
 INSTALL_CLAUDE_CODE=true
+
+[GAMING]
+INSTALL_WINBOAT=true
+ENABLE_GAMEMODE=true
+
+[SECURITY]
+INSTALL_SECURITY_TOOLS=true
+
+[OSINT]
+INSTALL_OSINT_TOOLS=true
+
+[SYSTEM_OPTIMIZATIONS]
+ENABLE_TRIM=true
+OPTIMIZE_SWAP=true
+ENABLE_ZRAM=true
+DISABLE_UNNECESSARY_SERVICES=true
+OPTIMIZE_BOOT_TIME=true
 ```
 
 Depois execute:
@@ -563,8 +579,8 @@ cd ..
 - ✅ **FreeRDP 3** - Compatibilidade com Debian 13
 - ⚠️ **Reboot recomendado** após instalação do Docker e Driver Huion
 - ⚠️ **VSCode:** Instalado via Flatpak para evitar conflitos
-- ⚠️ **Spotify:** Fallback triplo (Flatpak→Snap→Repositório)
-- ⚠️ **Java:** Fallback múltiplo automático
+- ⚠️ **Spotify:** Instalado via Flatpak (detecta instalações prévias via Flatpak/APT/Snap)
+- ⚠️ **Java:** Fallback múltiplo automático (11→17→21→25→default)
 
 ## 🔗 Links Úteis
 

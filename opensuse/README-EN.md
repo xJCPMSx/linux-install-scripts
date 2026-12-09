@@ -3,7 +3,7 @@
 [![openSUSE](https://img.shields.io/badge/openSUSE-Supported-blue.svg)](https://www.opensuse.org/)
 [![Leap](https://img.shields.io/badge/Leap-15.3+-green.svg)](https://www.opensuse.org/)
 [![Tumbleweed](https://img.shields.io/badge/Tumbleweed-Supported-blue.svg)](https://www.opensuse.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.1--stable-green.svg)](https://github.com/xJCPMSx/linux-install-scripts)
 
 ## 🌍 Languages / Idiomas
@@ -19,62 +19,88 @@ Automated script for installing essential programs on openSUSE, including compil
 
 - **openSUSE Leap 15.3+**
 - **openSUSE Tumbleweed**
-- **SUSE Linux Enterprise**
 
 ## 🎯 Installed Programs
 
 ### 🤖 **AI Tools (New in v1.1-stable)**
-- **Antigravity** - AI tool via Python/PIP
-- **Claude Code** - Official Anthropic CLI for AI-assisted software engineering
+- **Antigravity** - Official Google AI CLI (official `agy` script)
+- **OpenCode** - Development CLI via npm (`opencode`)
+- **Claude Code** - Official Anthropic CLI via npm (`@anthropic-ai/claude-code`)
 
 ### 🔧 **Development Tools**
-- **Compilers:** GCC, G++, Make, CMake, Ninja
-- **Languages:** Java (OpenJDK), Node.js, npm, Python3
+- **Compilers:** GCC, G++, Make, CMake, Ninja, Meson
+- **Development dependencies:** `glib2-devel`, `libgusb-devel`, `gobject-introspection-devel`, `cairo-devel`, `libopenssl-devel`, `libgudev-1_0-devel`, `gtk-doc`
+- **Languages:** Java (OpenJDK with 21→17→11 fallback), Node.js, npm, Python3
 - **Version Control:** Git
-- **Editors:** VSCode (Flatpak), Cursor (AppImage)
+- **Editors:** VSCode (official Microsoft/Zypper repository + extensions), Cursor (AppImage extracted to `~/Applications/cursor/`)
 
 ### 🌐 **Browsers**
-- **Google Chrome** - Main browser
-- **Brave Browser** - Privacy-focused browser (via Flatpak)
-- **Firefox** - Alternative browser
+- **Google Chrome** - Main browser (official RPM/Zypper repository)
+- **Brave Browser** - Privacy-focused browser (Flatpak with RPM fallback)
+- **Firefox** - Alternative browser (Flatpak with Zypper fallback)
 
 ### 🎮 **Gaming Platforms & Optimization**
-- **Steam** - Largest PC gaming platform
-- **Lutris** - Game manager
-- **Heroic Games Launcher** - Epic Games and GOG client
-- **Osu!** - Rhythm game
+- **Steam** - Largest PC gaming platform (Zypper with Flatpak fallback)
+- **Lutris** - Game manager (Zypper with Flatpak fallback)
+- **Heroic Games Launcher** - Epic Games and GOG client (Flatpak)
+- **Osu!** - Rhythm game (Flatpak with AppImage fallback)
+- **WinBoat** - Run Windows apps on Linux (AppImage + FreeRDP)
 - **GameMode** - Performance optimization
-- **DXVK** - DirectX to Vulkan compatibility
+- **DXVK** - Environment variables and DirectX to Vulkan compatibility
 
 ### 🎵 **Multimedia**
 - **Spotify** - Music streaming (Flatpak)
-- **yt-dlp** - Video download
+- **yt-dlp** - Video download (pip with Zypper fallback)
 
 ### 🛠️ **Tools & Drivers**
-- **AnyDesk** - Remote access
-- **Docker and Docker Compose** - Containerization
-- **WireGuard** - Modern VPN
-- **Fastfetch** - System information
+- **AnyDesk** - Remote access (Flatpak)
+- **Docker and Docker Compose** - Containerization (system packages via Zypper)
+- **Official Huion Driver** - Driver for Huion tablets (`opensuse/huion/`)
+- **FreeRDP** - RDP protocol (WinBoat dependency, Flatpak with Zypper fallback)
+- **WireGuard** - Modern VPN (`wireguard-tools`)
+- **Fastfetch** - System information (with fallback to Neofetch)
+- **Fun tools (optional):** `fortune`, `cowsay`, `cmatrix`, `nyancat`
 
 ### 🔒 **Security & OSINT**
-- **Nmap, Wireshark, John the Ripper, Hydra**
-- **SQLMap, Nikto, Hashcat, Gobuster**
-- **SpiderFoot, Sherlock, theHarvester, GHunt**
+- **Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng**
+- **SQLMap, Nikto, Hashcat, Gobuster, ffuf**
+- **SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, PhoneInfoga, Maigret, Holehe**
 
 ## 🚀 How to Use
 
-### **📋 Installation:**
+### **🎯 Automatic Installation (Recommended):**
+```bash
+git clone https://github.com/xJCPMSx/linux-install-scripts.git
+cd linux-install-scripts
+./auto-install.sh
+```
+
+### **🖥️ Graphical Interface:**
+```bash
+./gui-install.sh
+```
+
+### **📋 Manual Installation:**
 ```bash
 cd opensuse
 chmod +x install-programs-opensuse.sh
 ./install-programs-opensuse.sh
+
+# Useful openSUSE script options
+./install-programs-opensuse.sh --test   # Test repositories without installing
+./install-programs-opensuse.sh --help   # Show help
+```
+
+### **🗑️ Uninstallation:**
+```bash
+# In project root
+./uninstall.sh
 ```
 
 ## 🐳 Docker and Docker Compose
 
 ### **🔧 Automatic Installation:**
-- **Docker CE** installed via official repository
-- **Docker Compose** available as plugin
+- **Docker and Docker Compose** installed via official system packages (`zypper`)
 - **User added to docker group** (use without sudo after reboot)
 - **Service enabled and started** automatically
 
@@ -87,14 +113,16 @@ docker run hello-world
 
 **⚠️ Important:** Log out/login (or reboot) after installation to use Docker without sudo.
 
-## 🎮 Gaming Optimization
+## 🎮 Gaming and System Optimization
 
 ### **🔧 Automatic Settings:**
 - **GameMode** - CPU/GPU optimization for games
-- **DXVK** - DirectX to Vulkan translation
-- **Mesa Drivers** - Optimized drivers
-- **Vulkan** - Modern graphics API
-- **VAR_HANDLE** - Fixes for Windows games
+- **DXVK** - Environment variables for DirectX→Vulkan translation (`DXVK_ASYNC=1`)
+- **Mesa Drivers & Vulkan** - Graphics drivers, `vulkan-tools` and `vulkan-validationlayers`
+- **Intel Graphics (`fix_intel_graphics`)** - Detects Intel GPU, adds `i915.enable_psr=0` to GRUB, removes legacy `xf86-video-intel` and installs `Mesa-libva`/`intel-vaapi-driver`
+- **Swap with zram (`zstd`)** and idempotent `sysctl` files in `/etc/sysctl.d/`
+- **KDE Plasma (`optimize_kde`)** - Disables KDE Wallet, optimizes KWin/Qt and Flatpak permissions when KDE is detected
+- **System** - Enables `fstrim.timer` (TRIM for SSDs), sets `GRUB_TIMEOUT=3` and disables unnecessary services (`bluetooth`, `cups`, `avahi-daemon`)
 
 ### **💡 Additional Settings:**
 ```bash
@@ -154,8 +182,8 @@ nmap 192.168.1.1
 # Full scan
 nmap -sV -sC -p- 192.168.1.1
 
-# Network scan
-nmap -sP 192.168.1.0/24
+# Network scan (host discovery)
+nmap -sn 192.168.1.0/24
 ```
 
 ### **📡 Wireshark - Packet Analyzer**
@@ -195,15 +223,13 @@ sqlmap -u "http://target.com/page.php?id=1" -D db -T users --dump
 
 ### **📂 Tool Locations**
 
-OSINT tools are installed in `~/osint-tools/`:
+OSINT tools are installed in `~/osint-tools/` (and via `pipx`) and exposed globally in `~/.local/bin` via `PATH`:
 
 ```
 ~/osint-tools/
 ├── sherlock/
 ├── theHarvester/
-├── maigret/
-├── holehe/
-├── GHunt/
+├── recon-ng/
 ├── phoneinfoga/
 └── spiderfoot/
 ```
@@ -211,50 +237,50 @@ OSINT tools are installed in `~/osint-tools/`:
 ### **🔎 Sherlock**
 
 ```bash
-python3 ~/osint-tools/sherlock/sherlock.py username
-python3 ~/osint-tools/sherlock/sherlock.py username --json --output results.txt
+sherlock username
+sherlock username --output results.txt
 ```
 
 ### **🌐 theHarvester**
 
 ```bash
-theHarvester -d example.com -b google
+theHarvester -d example.com -b duckduckgo
 theHarvester -d example.com -b all -f results.html
 ```
 
 ### **🎯 Maigret**
 
 ```bash
-python3 ~/osint-tools/maigret/maigret.py username
-python3 ~/osint-tools/maigret/maigret.py username -v
+maigret username
+maigret username -v
 ```
 
 ### **📧 Holehe**
 
 ```bash
-python3 ~/osint-tools/holehe/holehe.py email@example.com
-python3 ~/osint-tools/holehe/holehe.py email@example.com --json
+holehe email@example.com
+holehe email@example.com --only-used
 ```
 
 ### **📱 GHunt**
 
 ```bash
-python3 ~/osint-tools/GHunt/ghunt.py email@example.com
-python3 ~/osint-tools/GHunt/ghunt.py --check
+ghunt email email@example.com
+ghunt login
 ```
 
 ### **📞 PhoneInfoga**
 
 ```bash
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999
-python3 ~/osint-tools/phoneinfoga/phoneinfoga.py -n +5511999999999 -i
+phoneinfoga scan -n +5511999999999
+phoneinfoga scanners
 ```
 
 ### **🕷️ SpiderFoot**
 
 ```bash
-sf -s 192.168.1.1
-sfcli -s example.com -M sfp_arin -M sfp_dnsresolv
+sf -l 127.0.0.1:5001
+sfcli -s http://127.0.0.1:5001
 ```
 
 **Access:** http://localhost:5001 for web interface
@@ -270,31 +296,55 @@ Edit `../config/config.conf` to customize:
 INSTALL_ANYDESK=true
 INSTALL_SPOTIFY=true
 INSTALL_VSCODE=true
+INSTALL_CURSOR=true
 INSTALL_CHROME=true
 INSTALL_BRAVE=true
 INSTALL_FIREFOX=true
 INSTALL_JAVA=true
 INSTALL_NODEJS=true
-INSTALL_STEAM=true
-INSTALL_DOCKER=true
-INSTALL_ANTIGRAVITY=true
-INSTALL_CLAUDE_CODE=true
-
-[GAMING]
+INSTALL_OSU=true
 INSTALL_STEAM=true
 INSTALL_LUTRIS=true
 INSTALL_HEROIC=true
+INSTALL_DOCKER=true
+INSTALL_HUION_DRIVER=true
+INSTALL_WIREGUARD=true
+INSTALL_YTDLP=true
+INSTALL_FUN_TOOLS=true
+INSTALL_ANTIGRAVITY=true
+INSTALL_OPENCODE=true
+INSTALL_CLAUDE_CODE=true
+
+[GAMING]
+INSTALL_WINBOAT=true
 ENABLE_GAMEMODE=true
+
+[SECURITY]
+INSTALL_SECURITY_TOOLS=true
+
+[OSINT]
+INSTALL_OSINT_TOOLS=true
+
+[SYSTEM_OPTIMIZATIONS]
+ENABLE_TRIM=true
+OPTIMIZE_SWAP=true
+ENABLE_ZRAM=true
+DISABLE_UNNECESSARY_SERVICES=true
+OPTIMIZE_BOOT_TIME=true
+
+[GAMING_OPTIMIZATIONS]
+ENABLE_GAMING_OPTIMIZATIONS=true
+INSTALL_MESA_DRIVERS=true
 ENABLE_VULKAN=true
 ```
 
 ## 📝 Notes
 
-- ✅ Support for openSUSE Leap and Tumbleweed
-- ✅ Automatic gaming optimization
+- ✅ Support for openSUSE Leap and Tumbleweed (automatic Snappy repository detection)
+- ✅ Automatic optimization for gaming, Intel graphics, KDE Plasma and zram
 - ✅ Backward compatibility maintained
-- ✅ Security and OSINT tools included
-- ⚠️ Reboot recommended after Docker
+- ✅ Security and OSINT tools included and exposed globally in `~/.local/bin`
+- ⚠️ Reboot recommended after Docker and Huion Driver
 
 ## 📄 License
 
