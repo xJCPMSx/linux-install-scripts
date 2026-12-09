@@ -5,11 +5,23 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.2-stable] - 2026-12-09
 
 ### Adicionado
+- **Biblioteca compartilhada (`lib/common.sh`)**: logging persistente com rotação em `~/.linux-install-scripts/logs/`, relatório final real (instalados/pulados/falhas), perfis (`full`, `dev-ai`, `gaming`, `sec-osint`, `minimal`), simulação `--dry-run`, firewall automático e instaladores cross-distro.
+- **Módulo de backup (`backup/backup.sh`)**: snapshots de `~/.bashrc`, `~/.gitconfig`, `config.conf`, `/etc/default/grub`, `/etc/sysctl.d/`, `zram-generator.conf` e listas de pacotes (`create`, `list`, `restore`, `stats`, `prune`).
+- **Diagnóstico e auto-reparo (`scripts/doctor.sh` / `./auto-install.sh --doctor [--fix]`)**: valida PATH, symlinks OSINT/Go, Docker, zram, sysctl, TRIM, firewall, Vulkan, GameMode, Tor e Huion.
+- **Suporte a Fedora (`fedora/install-programs-fedora.sh`) e Arch Linux / Manjaro (`arch/install-programs-arch.sh`)**.
+- **Desinstalação seletiva (`./uninstall.sh --only CHAVE1,CHAVE2 --yes`)** integrada na CLI e na GUI.
+- **Firewall automático (`CONFIGURE_FIREWALL=true`)**: `ufw` no Debian/Arch e `firewalld` no openSUSE/Fedora.
+- **Novas ferramentas no catálogo**:
+  - Terminal & Produtividade: `gh`, `ripgrep`, `fd`, `fzf`, `bat`, `btop`, `jq`, `tmux`, `zsh` + `starship`, `uv`, `lazygit`, `lazydocker`.
+  - IA: `Ollama`, `Gemini CLI`, paridade de `OpenCode` em todas as distros.
+  - Jogos & Mídia: `ProtonUp-Qt`, `MangoHud`, `OBS Studio`, `Discord`.
+  - Segurança & OSINT: `Tor + Proxychains`, `ExifTool`, `Subfinder`, `Nuclei`.
+- **Interface Gráfica GTK 3 v1.2 (`gui/installer_gui.py`)**: busca em tempo real, perfis, detecção de status real, exportar/importar `.conf`, simulação `--dry-run`, Doctor com `--fix`, Backup e desinstalação seletiva.
 - **Swap zram** (`ENABLE_ZRAM=true`, depende de `OPTIMIZE_SWAP`): instala `zram-generator`
-  (openSUSE) / `systemd-zram-generator` (Debian), cria `zram0` com metade da RAM em zstd,
+  (openSUSE/Fedora/Arch) / `systemd-zram-generator` (Debian), cria `zram0` com metade da RAM em zstd,
   prioridade 100, e aplica `swappiness=180`, `page-cluster=0` e ajustes de watermark.
   Com `ENABLE_ZRAM=false`, mantém `swappiness=10`.
 

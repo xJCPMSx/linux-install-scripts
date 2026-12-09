@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Interface Gráfica Moderna (GTK 3) para Linux Install Scripts v1.1-stable.
-Permite selecionar ferramentas por categoria ou perfil, visualizar o que já está
-instalado, salvar config/config.conf e acompanhar a instalação em tempo real.
+Interface Gráfica Moderna (GTK 3) para Linux Install Scripts v1.2-stable.
+Permite selecionar ferramentas por categoria ou perfil, detectar o que já está
+instalado, exportar/importar perfis, criar backups, executar diagnóstico (--doctor),
+simular (--dry-run), instalar e desinstalar seletivamente com log ao vivo.
 """
 
 import os
@@ -22,12 +23,14 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
-APP_VERSION = "1.1-stable"
+APP_VERSION = "1.2-stable"
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.conf"
 AUTO_INSTALL_PATH = REPO_ROOT / "auto-install.sh"
 UNINSTALL_PATH = REPO_ROOT / "uninstall.sh"
+BACKUP_PATH = REPO_ROOT / "backup" / "backup.sh"
+DOCTOR_PATH = REPO_ROOT / "scripts" / "doctor.sh"
 
 ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
@@ -41,12 +44,11 @@ class ToolItem:
     method_debian: str
     method_opensuse: str
     kind: str = "tool"  # "tool" or "optimization"
-    only_family: Optional[str] = None  # None, "debian", or "opensuse"
-    detector: Optional[Callable[[], bool]] = None
+    only_family: Optional[str] = None
 
 
 def detect_distro() -> Tuple[str, str, str]:
-    """Retorna (id, pretty_name, family: debian|opensuse|other)."""
+    """Retorna (id, pretty_name, family: debian|opensuse|fedora|arch|other)."""
     distro_id = "unknown"
     pretty = "Linux"
     os_release = Path("/etc/os-release")
@@ -63,6 +65,10 @@ def detect_distro() -> Tuple[str, str, str]:
         family = "debian"
     elif distro_id in {"opensuse", "opensuse-leap", "opensuse-tumbleweed"}:
         family = "opensuse"
+    elif distro_id in {"fedora", "rhel", "centos", "rocky", "almalinux"}:
+        family = "fedora"
+    elif distro_id in {"arch", "manjaro", "endeavouros", "cachyos"}:
+        family = "arch"
     else:
         family = "other"
     return distro_id, pretty, family
@@ -72,15 +78,16 @@ def _get_flatpak_apps() -> set:
     apps = set()
     if not shutil.which("flatpak"):
         return apps
-    for cmd in (["flatpak", "list", "--app", "--columns=application"],):
-        try:
-            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=4)
-            for line in out.splitlines():
-                app_id = line.strip()
-                if app_id:
-                    apps.add(app_id)
-        except Exception:
-            pass
+    try:
+        out = subprocess.check_output(
+            ["flatpak", "list", "--app", "--columns=application"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=4,
+        )
+        apps.update(line.strip() for line in out.splitlines() if line.strip())
+    except Exception:
+        pass
     return apps
 
 
@@ -118,20 +125,39 @@ def _get_rpm_installed() -> set:
     return pkgs
 
 
+def _get_pacman_installed() -> set:
+    pkgs = set()
+    if not shutil.which("pacman"):
+        return pkgs
+    try:
+        out = subprocess.check_output(
+            ["pacman", "-Qq"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=4,
+        )
+        pkgs.update(line.strip() for line in out.splitlines() if line.strip())
+    except Exception:
+        pass
+    return pkgs
+
+
 class InstallDetector:
-    """Detecta rapidamente quais ferramentas já estão presentes no sistema."""
+    """Detecta rapidamente quais ferramentas e otimizações já estão presentes no sistema."""
 
     def __init__(self) -> None:
         self.home = Path.home()
         self.flatpaks: set = set()
         self.dpkg_pkgs: set = set()
         self.rpm_pkgs: set = set()
+        self.pacman_pkgs: set = set()
         self.refresh_caches()
 
     def refresh_caches(self) -> None:
         self.flatpaks = _get_flatpak_apps()
         self.dpkg_pkgs = _get_dpkg_installed()
         self.rpm_pkgs = _get_rpm_installed()
+        self.pacman_pkgs = _get_pacman_installed()
 
     def has_cmd(self, *names: str) -> bool:
         extra_dirs = (
@@ -147,6 +173,15 @@ class InstallDetector:
             if any((d / name).exists() for d in extra_dirs):
                 return True
         return False
+
+    def has_flatpak(self, app_id: str) -> bool:
+        return app_id in self.flatpaks
+
+    def has_pkg(self, *names: str) -> bool:
+        return any(n in self.dpkg_pkgs or n in self.rpm_pkgs or n in self.pacman_pkgs for n in names)
+
+    def has_path(self, *paths: Path) -> bool:
+        return any(p.exists() for p in paths)
 
     def _service_is_enabled(self, unit: str) -> Optional[bool]:
         if not shutil.which("systemctl"):
@@ -190,6 +225,18 @@ class InstallDetector:
                 return False
         return True
 
+    def _firewall_configured(self) -> Optional[bool]:
+        if self.has_cmd("ufw"):
+            if self._service_is_enabled("ufw") is True:
+                return True
+            ufw_conf = Path("/etc/ufw/ufw.conf")
+            if ufw_conf.exists() and "ENABLED=yes" in ufw_conf.read_text(errors="ignore"):
+                return True
+            return False
+        if self.has_cmd("firewall-cmd"):
+            return self._service_is_enabled("firewalld") is True
+        return False
+
     def _gaming_env_configured(self) -> bool:
         bashrc = self.home / ".bashrc"
         if not bashrc.exists():
@@ -204,48 +251,56 @@ class InstallDetector:
         kwalletrc = self.home / ".config" / "kwalletrc"
         if not kwalletrc.exists():
             return False
-        text = kwalletrc.read_text(errors="ignore")
-        return "Enabled=false" in text
-
-    def has_flatpak(self, app_id: str) -> bool:
-        return app_id in self.flatpaks
-
-    def has_pkg(self, *names: str) -> bool:
-        return any(n in self.dpkg_pkgs or n in self.rpm_pkgs for n in names)
-
-    def has_path(self, *paths: Path) -> bool:
-        return any(p.exists() for p in paths)
+        return "Enabled=false" in kwalletrc.read_text(errors="ignore")
 
     def is_installed(self, key: str) -> Optional[bool]:
         h = self.home
         osint = h / "osint-tools"
-        checks: Dict[str, Callable[[], bool]] = {
+        checks: Dict[str, Callable[[], Optional[bool]]] = {
+            # IA
             "INSTALL_ANTIGRAVITY": lambda: self.has_cmd("antigravity", "agy") or self.has_path(Path("/usr/bin/antigravity")),
             "INSTALL_CLAUDE_CODE": lambda: self.has_cmd("claude"),
+            "INSTALL_GEMINI_CLI": lambda: self.has_cmd("gemini"),
             "INSTALL_OPENCODE": lambda: self.has_cmd("opencode"),
+            "INSTALL_OLLAMA": lambda: self.has_cmd("ollama"),
             "INSTALL_CURSOR": lambda: self.has_cmd("cursor") or self.has_path(h / "Applications/cursor/cursor", h / "Applications/cursor.AppImage"),
+            # Desenvolvimento
             "INSTALL_VSCODE": lambda: self.has_cmd("code") or self.has_flatpak("com.visualstudio.code"),
             "INSTALL_COMPILERS": lambda: self.has_cmd("gcc", "g++") and self.has_cmd("cmake") and self.has_cmd("git"),
-            "INSTALL_DEVELOPMENT_DEPS": lambda: self.has_pkg("libglib2.0-dev", "glib2-devel"),
+            "INSTALL_DEVELOPMENT_DEPS": lambda: self.has_pkg("libglib2.0-dev", "glib2-devel", "glib2"),
             "INSTALL_JAVA": lambda: self.has_cmd("java"),
             "INSTALL_NODEJS": lambda: self.has_cmd("node") and self.has_cmd("npm"),
             "INSTALL_DOCKER": lambda: self.has_cmd("docker"),
+            # Terminal & Produtividade
+            "INSTALL_GH_CLI": lambda: self.has_cmd("gh"),
+            "INSTALL_MODERN_CLI": lambda: self.has_cmd("rg") and self.has_cmd("fzf") and self.has_cmd("btop") and self.has_cmd("jq"),
+            "INSTALL_ZSH_STARSHIP": lambda: self.has_cmd("zsh") and self.has_cmd("starship"),
+            "INSTALL_UV": lambda: self.has_cmd("uv"),
+            "INSTALL_LAZYTOOLS": lambda: self.has_cmd("lazygit") and self.has_cmd("lazydocker"),
+            # Navegadores
             "INSTALL_CHROME": lambda: self.has_cmd("google-chrome", "google-chrome-stable") or self.has_flatpak("com.google.Chrome"),
             "INSTALL_BRAVE": lambda: self.has_cmd("brave", "brave-browser") or self.has_flatpak("com.brave.Browser"),
             "INSTALL_FIREFOX": lambda: self.has_cmd("firefox") or self.has_flatpak("org.mozilla.firefox"),
+            # Jogos & Multimídia
             "INSTALL_STEAM": lambda: self.has_cmd("steam") or self.has_flatpak("com.valvesoftware.Steam"),
             "INSTALL_LUTRIS": lambda: self.has_cmd("lutris") or self.has_flatpak("net.lutris.Lutris"),
             "INSTALL_HEROIC": lambda: self.has_cmd("heroic") or self.has_flatpak("com.heroicgameslauncher.hgl"),
             "INSTALL_OSU": lambda: self.has_cmd("osu", "osu!") or self.has_flatpak("com.github.ppy.osu") or self.has_path(h / "Applications/osu.AppImage"),
             "INSTALL_WINBOAT": lambda: self.has_cmd("winboat") or self.has_path(h / "Applications/WinBoat.AppImage"),
+            "INSTALL_PROTONUP_QT": lambda: self.has_flatpak("net.davidotek.pupgui2") or self.has_cmd("pupgui2"),
+            "INSTALL_MANGOHUD": lambda: self.has_cmd("mangohud") or self.has_pkg("mangohud"),
+            "INSTALL_OBS_STUDIO": lambda: self.has_cmd("obs") or self.has_flatpak("com.obsproject.Studio"),
+            "INSTALL_DISCORD": lambda: self.has_cmd("discord", "vesktop") or self.has_flatpak("com.discordapp.Discord"),
             "INSTALL_SPOTIFY": lambda: self.has_cmd("spotify") or self.has_flatpak("com.spotify.Client") or self.has_pkg("spotify-client"),
             "INSTALL_YTDLP": lambda: self.has_cmd("yt-dlp"),
+            # Sistema & Drivers
             "INSTALL_ANYDESK": lambda: self.has_cmd("anydesk") or self.has_flatpak("com.anydesk.Anydesk"),
             "INSTALL_HUION_DRIVER": lambda: self.has_cmd("huiontablet") or self.has_path(Path("/usr/lib/huiontablet/huiontablet")),
             "INSTALL_WIREGUARD": lambda: self.has_cmd("wg", "wg-quick"),
             "INSTALL_FLATPAK": lambda: self.has_cmd("flatpak"),
             "INSTALL_SNAP": lambda: self.has_cmd("snap"),
             "INSTALL_FUN_TOOLS": lambda: self.has_cmd("fortune") and self.has_cmd("cowsay") and self.has_cmd("cmatrix"),
+            # Segurança
             "INSTALL_NMAP": lambda: self.has_cmd("nmap"),
             "INSTALL_WIRESHARK": lambda: self.has_cmd("wireshark"),
             "INSTALL_JOHN": lambda: self.has_cmd("john") or self.has_pkg("john"),
@@ -256,6 +311,10 @@ class InstallDetector:
             "INSTALL_HASHCAT": lambda: self.has_cmd("hashcat"),
             "INSTALL_GOBUSTER": lambda: self.has_cmd("gobuster"),
             "INSTALL_FFUF": lambda: self.has_cmd("ffuf"),
+            "INSTALL_SUBFINDER": lambda: self.has_cmd("subfinder"),
+            "INSTALL_NUCLEI": lambda: self.has_cmd("nuclei"),
+            "INSTALL_TOR_PROXYCHAINS": lambda: self.has_cmd("tor") and self.has_cmd("proxychains4", "proxychains"),
+            # OSINT
             "INSTALL_SHERLOCK": lambda: self.has_cmd("sherlock") or self.has_path(osint / "sherlock/venv/bin/sherlock"),
             "INSTALL_THEHARVESTER": lambda: self.has_cmd("theHarvester", "theharvester") or self.has_path(osint / "theHarvester/venv/bin/theHarvester"),
             "INSTALL_RECONNG": lambda: self.has_cmd("recon-ng") or self.has_path(osint / "recon-ng/recon-ng"),
@@ -264,9 +323,12 @@ class InstallDetector:
             "INSTALL_PHONEINFOGA": lambda: self.has_cmd("phoneinfoga") or self.has_path(osint / "phoneinfoga/phoneinfoga"),
             "INSTALL_MAIGRET": lambda: self.has_cmd("maigret"),
             "INSTALL_HOLEHE": lambda: self.has_cmd("holehe"),
+            "INSTALL_EXIFTOOL": lambda: self.has_cmd("exiftool"),
+            # Otimizações
             "ENABLE_ZRAM": lambda: self.has_path(Path("/etc/systemd/zram-generator.conf")),
             "OPTIMIZE_SWAP": lambda: self.has_path(Path("/etc/sysctl.d/90-linux-install-scripts-swap.conf")),
             "ENABLE_TRIM": lambda: self._service_is_enabled("fstrim.timer"),
+            "CONFIGURE_FIREWALL": self._firewall_configured,
             "OPTIMIZE_BOOT_TIME": self._grub_timeout_optimized,
             "DISABLE_UNNECESSARY_SERVICES": self._services_disabled,
             "ENABLE_GAMING_OPTIMIZATIONS": self._gaming_env_configured,
@@ -286,14 +348,15 @@ class InstallDetector:
 
 CATEGORIES = [
     ("all", "📋", "Todas as Ferramentas", "Visão geral de todos os itens disponíveis para instalação e otimização."),
-    ("ai", "🤖", "Ferramentas de IA", "CLIs e editores assistidos por inteligência artificial."),
+    ("ai", "🤖", "Ferramentas de IA", "CLIs de IA, LLMs locais e editores assistidos por inteligência artificial."),
     ("dev", "💻", "Desenvolvimento", "Compiladores, linguagens, editores de código e containers."),
+    ("terminal", "⌨️", "Terminal & CLI", "Utilitários modernos de produtividade no terminal e gestão Git/Python."),
     ("browsers", "🌐", "Navegadores", "Navegadores web principais e focados em privacidade."),
-    ("gaming", "🎮", "Jogos & Multimídia", "Launchers de jogos, compatibilidade Windows, streaming e mídia."),
+    ("gaming", "🎮", "Jogos & Multimídia", "Launchers de jogos, GE-Proton, overlay FPS, streaming e mídia."),
     ("system", "🛠️", "Sistema & Drivers", "Acesso remoto, VPN, empacotadores universais e drivers."),
-    ("security", "🛡️", "Segurança (Pentest)", "Ferramentas de auditoria de rede, web, senhas e Wi-Fi."),
+    ("security", "🛡️", "Segurança (Pentest)", "Auditoria de rede, web, senhas, Wi-Fi, anonimato Tor e reconhecimento."),
     ("osint", "🔍", "OSINT", "Ferramentas de inteligência de fontes abertas (expostas em ~/.local/bin)."),
-    ("optimizations", "⚙️", "Otimizações", "Ajustes automáticos de zram, sysctl, SSD, KDE Plasma e jogos."),
+    ("optimizations", "⚙️", "Otimizações", "Firewall, zram, sysctl, SSD TRIM, KDE Plasma e performance para jogos."),
 ]
 
 
@@ -301,8 +364,10 @@ TOOLS: List[ToolItem] = [
     # IA
     ToolItem("INSTALL_ANTIGRAVITY", "Antigravity", "ai", "CLI oficial de IA do Google.", "APT oficial", "Script oficial (agy)"),
     ToolItem("INSTALL_CLAUDE_CODE", "Claude Code", "ai", "CLI oficial da Anthropic para engenharia de software com IA.", "npm global", "npm global"),
+    ToolItem("INSTALL_GEMINI_CLI", "Gemini CLI", "ai", "CLI oficial do Google Gemini (@google/gemini-cli).", "npm global", "npm global"),
+    ToolItem("INSTALL_OPENCODE", "OpenCode", "ai", "CLI de desenvolvimento assistido por IA.", "npm global", "npm global"),
+    ToolItem("INSTALL_OLLAMA", "Ollama (LLMs Locais)", "ai", "Executa modelos de IA localmente na sua máquina.", "Script oficial", "Script oficial"),
     ToolItem("INSTALL_CURSOR", "Cursor", "ai", "Editor de código com IA integrada.", ".deb oficial", "AppImage extraído"),
-    ToolItem("INSTALL_OPENCODE", "OpenCode", "ai", "CLI de extensões de desenvolvimento com IA.", "Indisponível", "npm global", only_family="opensuse"),
     # Desenvolvimento
     ToolItem("INSTALL_VSCODE", "Visual Studio Code", "dev", "Editor de código da Microsoft + extensões úteis.", "Flatpak", "Zypper (Microsoft)"),
     ToolItem("INSTALL_COMPILERS", "Compiladores & Git", "dev", "GCC, G++, Make, CMake, Ninja, build-essential e Git.", "APT", "Zypper"),
@@ -310,6 +375,12 @@ TOOLS: List[ToolItem] = [
     ToolItem("INSTALL_JAVA", "Java (OpenJDK)", "dev", "JDK/JRE com fallback automático de versão e update-alternatives.", "APT (11→25)", "Zypper (21→11)"),
     ToolItem("INSTALL_NODEJS", "Node.js & npm", "dev", "Runtime JavaScript LTS e gerenciador de pacotes npm.", "NodeSource APT", "Zypper"),
     ToolItem("INSTALL_DOCKER", "Docker & Compose", "dev", "Containerização com serviço habilitado e usuário no grupo docker.", "Docker CE APT", "Zypper"),
+    # Terminal & CLI
+    ToolItem("INSTALL_GH_CLI", "GitHub CLI (gh)", "terminal", "Gerencie PRs, issues, releases e repositórios direto do terminal.", "APT", "Zypper"),
+    ToolItem("INSTALL_MODERN_CLI", "CLI Moderno (rg, fd, fzf, bat, btop, jq, tmux)", "terminal", "Suite moderna de busca, visualização, monitoramento e multiplexação.", "APT", "Zypper"),
+    ToolItem("INSTALL_ZSH_STARSHIP", "Zsh + Starship Prompt", "terminal", "Shell Zsh com prompt Starship rápido e personalizável.", "APT + Script", "Zypper + Script"),
+    ToolItem("INSTALL_UV", "uv (Python rápido)", "terminal", "Gerenciador de pacotes e ambientes virtuais Python em Rust.", "Script oficial", "Script oficial"),
+    ToolItem("INSTALL_LAZYTOOLS", "lazygit & lazydocker", "terminal", "Interfaces TUI intuitivas para gerenciar Git e containers Docker.", "Go → ~/.local/bin", "Go → ~/.local/bin"),
     # Navegadores
     ToolItem("INSTALL_CHROME", "Google Chrome", "browsers", "Navegador principal do Google.", "APT oficial", "RPM/Zypper oficial"),
     ToolItem("INSTALL_BRAVE", "Brave Browser", "browsers", "Navegador focado em privacidade e bloqueio de rastreadores.", "Flatpak / APT", "Flatpak / RPM"),
@@ -320,6 +391,10 @@ TOOLS: List[ToolItem] = [
     ToolItem("INSTALL_HEROIC", "Heroic Games Launcher", "gaming", "Cliente open-source para Epic Games Store e GOG.", "Flatpak", "Flatpak"),
     ToolItem("INSTALL_OSU", "osu!", "gaming", "Jogo de ritmo multiplataforma.", "Flatpak / AppImage", "Flatpak / AppImage"),
     ToolItem("INSTALL_WINBOAT", "WinBoat + FreeRDP", "gaming", "Executa aplicativos Windows no Linux (inclui dependência FreeRDP).", "AppImage + APT", "AppImage + Flatpak"),
+    ToolItem("INSTALL_PROTONUP_QT", "ProtonUp-Qt", "gaming", "Instala e gerencia versões GE-Proton para Steam, Lutris e Heroic.", "Flatpak", "Flatpak"),
+    ToolItem("INSTALL_MANGOHUD", "MangoHud", "gaming", "Overlay Vulkan/OpenGL de FPS, CPU, GPU e temperaturas em jogos.", "APT", "Zypper"),
+    ToolItem("INSTALL_OBS_STUDIO", "OBS Studio", "gaming", "Gravação de tela e transmissão ao vivo.", "Flatpak", "Flatpak"),
+    ToolItem("INSTALL_DISCORD", "Discord", "gaming", "Comunicação por voz, texto e vídeo para comunidades e jogos.", "Flatpak", "Flatpak"),
     ToolItem("INSTALL_SPOTIFY", "Spotify", "gaming", "Cliente de streaming de música.", "Flatpak", "Flatpak"),
     ToolItem("INSTALL_YTDLP", "yt-dlp", "gaming", "Download de vídeos e áudios de diversas plataformas.", "pip / APT", "pip / Zypper"),
     # Sistema & Drivers
@@ -340,6 +415,9 @@ TOOLS: List[ToolItem] = [
     ToolItem("INSTALL_HASHCAT", "Hashcat", "security", "Recuperação avançada de senhas com aceleração GPU/CPU.", "APT", "Zypper"),
     ToolItem("INSTALL_GOBUSTER", "Gobuster", "security", "Força bruta rápida de diretórios, DNS e vhosts (Go).", "Go → ~/.local/bin", "Go → ~/.local/bin"),
     ToolItem("INSTALL_FFUF", "ffuf", "security", "Fuzzer web de alta performance escrito em Go.", "Go → ~/.local/bin", "Go → ~/.local/bin"),
+    ToolItem("INSTALL_SUBFINDER", "Subfinder", "security", "Descoberta passiva ultrarrápida de subdomínios (ProjectDiscovery).", "Go → ~/.local/bin", "Go → ~/.local/bin"),
+    ToolItem("INSTALL_NUCLEI", "Nuclei", "security", "Scanner de vulnerabilidades baseado em templates (ProjectDiscovery).", "Go → ~/.local/bin", "Go → ~/.local/bin"),
+    ToolItem("INSTALL_TOR_PROXYCHAINS", "Tor + Proxychains", "security", "Proxy SOCKS5 Tor (127.0.0.1:9050) + roteamento via proxychains4.", "APT", "Zypper"),
     # OSINT
     ToolItem("INSTALL_SHERLOCK", "Sherlock", "osint", "Busca de usernames em centenas de redes sociais (comando global sherlock).", "venv → ~/.local/bin", "venv → ~/.local/bin"),
     ToolItem("INSTALL_THEHARVESTER", "theHarvester", "osint", "Coleta de emails, subdomínios e hosts de fontes públicas.", "venv → ~/.local/bin", "venv → ~/.local/bin"),
@@ -349,7 +427,9 @@ TOOLS: List[ToolItem] = [
     ToolItem("INSTALL_PHONEINFOGA", "PhoneInfoga", "osint", "Coleta de informações sobre números de telefone.", "Binário → ~/.local/bin", "Binário → ~/.local/bin"),
     ToolItem("INSTALL_MAIGRET", "Maigret", "osint", "Busca avançada de usernames com relatórios em HTML/JSON.", "pipx", "pipx"),
     ToolItem("INSTALL_HOLEHE", "Holehe", "osint", "Verifica em mais de 120 sites se um email possui cadastro.", "pipx", "pipx"),
+    ToolItem("INSTALL_EXIFTOOL", "ExifTool", "osint", "Leitura e análise de metadados EXIF/IPTC/XMP em imagens, PDFs e vídeos.", "APT", "Zypper"),
     # Otimizações
+    ToolItem("CONFIGURE_FIREWALL", "Firewall Automático (UFW / firewalld)", "optimizations", "Ativa firewall com padrão seguro (deny incoming / allow outgoing).", "UFW", "firewalld", kind="optimization"),
     ToolItem("ENABLE_ZRAM", "Swap com zram (zstd)", "optimizations", "Cria swap comprimido em RAM (metade da RAM, prioridade 100).", "systemd-zram", "zram-generator", kind="optimization"),
     ToolItem("OPTIMIZE_SWAP", "Sysctl de Swap Idempotente", "optimizations", "Ajusta swappiness e vfs_cache_pressure em /etc/sysctl.d/.", "sysctl.d", "sysctl.d", kind="optimization"),
     ToolItem("ENABLE_TRIM", "TRIM Automático para SSD", "optimizations", "Habilita o timer systemd fstrim.timer.", "systemd", "systemd", kind="optimization"),
@@ -369,24 +449,27 @@ PRESETS: Dict[str, Tuple[str, set]] = {
     "dev_ai": (
         "💻 Dev & IA",
         {
-            "INSTALL_ANTIGRAVITY", "INSTALL_CLAUDE_CODE", "INSTALL_CURSOR", "INSTALL_OPENCODE",
-            "INSTALL_VSCODE", "INSTALL_COMPILERS", "INSTALL_DEVELOPMENT_DEPS", "INSTALL_JAVA",
-            "INSTALL_NODEJS", "INSTALL_DOCKER", "INSTALL_CHROME", "INSTALL_FIREFOX",
-            "INSTALL_FLATPAK", "ENABLE_ZRAM", "OPTIMIZE_SWAP", "ENABLE_TRIM",
+            "INSTALL_ANTIGRAVITY", "INSTALL_CLAUDE_CODE", "INSTALL_GEMINI_CLI", "INSTALL_OPENCODE",
+            "INSTALL_OLLAMA", "INSTALL_CURSOR", "INSTALL_VSCODE", "INSTALL_COMPILERS",
+            "INSTALL_DEVELOPMENT_DEPS", "INSTALL_JAVA", "INSTALL_NODEJS", "INSTALL_DOCKER",
+            "INSTALL_GH_CLI", "INSTALL_MODERN_CLI", "INSTALL_UV", "INSTALL_LAZYTOOLS",
+            "INSTALL_CHROME", "INSTALL_FIREFOX", "INSTALL_FLATPAK",
+            "CONFIGURE_FIREWALL", "ENABLE_ZRAM", "OPTIMIZE_SWAP", "ENABLE_TRIM",
         },
     ),
     "gaming": (
         "🎮 Jogos & Mídia",
         {
             "INSTALL_STEAM", "INSTALL_LUTRIS", "INSTALL_HEROIC", "INSTALL_OSU",
-            "INSTALL_WINBOAT", "INSTALL_SPOTIFY", "INSTALL_YTDLP", "INSTALL_HUION_DRIVER",
+            "INSTALL_WINBOAT", "INSTALL_PROTONUP_QT", "INSTALL_MANGOHUD", "INSTALL_OBS_STUDIO",
+            "INSTALL_DISCORD", "INSTALL_SPOTIFY", "INSTALL_YTDLP", "INSTALL_HUION_DRIVER",
             "INSTALL_FLATPAK", "ENABLE_GAMING_OPTIMIZATIONS", "ENABLE_GAMEMODE",
             "ENABLE_VULKAN", "OPTIMIZE_MEMORY_GAMING", "ENABLE_ZRAM", "OPTIMIZE_SWAP",
         },
     ),
     "sec_osint": (
         "🔒 Segurança & OSINT",
-        SECURITY_KEYS | OSINT_KEYS | {"INSTALL_WIREGUARD"},
+        SECURITY_KEYS | OSINT_KEYS | {"INSTALL_WIREGUARD", "CONFIGURE_FIREWALL"},
     ),
 }
 
@@ -452,7 +535,7 @@ window {
     background-color: transparent;
 }
 .sidebar-row {
-    padding: 9px 12px;
+    padding: 8px 12px;
     border-radius: 8px;
     margin: 2px 8px;
 }
@@ -474,7 +557,7 @@ window {
 }
 .preset-btn {
     border-radius: 999px;
-    padding: 4px 12px;
+    padding: 4px 11px;
     font-size: 12px;
 }
 .cat-header {
@@ -550,7 +633,7 @@ window {
 }
 .install-cta {
     font-weight: 700;
-    padding: 8px 18px;
+    padding: 8px 16px;
     border-radius: 8px;
 }
 .log-view {
@@ -575,8 +658,8 @@ window {
 class InstallerWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="Linux Install Scripts")
-        self.set_default_size(1080, 720)
-        self.set_size_request(860, 560)
+        self.set_default_size(1140, 740)
+        self.set_size_request(900, 580)
         self.set_position(Gtk.WindowPosition.CENTER)
 
         self.distro_id, self.distro_pretty, self.distro_family = detect_distro()
@@ -616,13 +699,29 @@ class InstallerWindow(Gtk.Window):
             )
 
     def _build_ui(self) -> None:
-        # HeaderBar
         header = Gtk.HeaderBar()
         header.set_show_close_button(True)
         header.props.title = "Linux Install Scripts"
         header.props.subtitle = f"v{APP_VERSION} • {self.distro_pretty}"
         self.set_titlebar(header)
 
+        # Ações à esquerda
+        btn_uninstall = Gtk.Button(label="🗑️ Desinstalar")
+        btn_uninstall.set_tooltip_text("Desinstalação seletiva de ferramentas instaladas")
+        btn_uninstall.connect("clicked", self._on_selective_uninstall_clicked)
+        header.pack_start(btn_uninstall)
+
+        btn_doctor = Gtk.Button(label="🩺 Doctor")
+        btn_doctor.set_tooltip_text("Diagnosticar ambiente e reparar symlinks/PATH")
+        btn_doctor.connect("clicked", self._on_doctor_clicked)
+        header.pack_start(btn_doctor)
+
+        btn_backup = Gtk.Button(label="💾 Backup")
+        btn_backup.set_tooltip_text("Criar ou consultar backups de configurações")
+        btn_backup.connect("clicked", self._on_backup_clicked)
+        header.pack_start(btn_backup)
+
+        # Ações à direita
         btn_refresh = Gtk.Button(label="↻ Reverificar")
         btn_refresh.set_tooltip_text("Reverificar ferramentas já instaladas no sistema")
         btn_refresh.connect("clicked", self._on_refresh_clicked)
@@ -633,12 +732,16 @@ class InstallerWindow(Gtk.Window):
         btn_stats.connect("clicked", self._on_show_stats)
         header.pack_end(btn_stats)
 
-        btn_uninstall = Gtk.Button(label="🗑️ Desinstalar")
-        btn_uninstall.set_tooltip_text("Abrir fluxo de desinstalação (uninstall.sh)")
-        btn_uninstall.connect("clicked", self._on_uninstall_clicked)
-        header.pack_start(btn_uninstall)
+        btn_export = Gtk.Button(label="📤 Exportar")
+        btn_export.set_tooltip_text("Exportar seleção atual para um arquivo .conf")
+        btn_export.connect("clicked", self._on_export_profile)
+        header.pack_end(btn_export)
 
-        # Stack principal: página de seleção + página de execução ao vivo
+        btn_import = Gtk.Button(label="📥 Importar")
+        btn_import.set_tooltip_text("Importar seleção de um arquivo .conf")
+        btn_import.connect("clicked", self._on_import_profile)
+        header.pack_end(btn_import)
+
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.stack.set_transition_duration(200)
@@ -651,7 +754,6 @@ class InstallerWindow(Gtk.Window):
     def _build_selector_page(self) -> Gtk.Widget:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
-        # Barra superior: perfis rápidos + busca
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("preset-bar")
 
@@ -674,20 +776,18 @@ class InstallerWindow(Gtk.Window):
             top_bar.pack_start(btn, False, False, 0)
 
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text("Buscar ferramenta (ex.: sherlock, docker, steam)...")
+        self.search_entry.set_placeholder_text("Buscar ferramenta (ex.: ollama, sherlock, ufw)...")
         self.search_entry.set_size_request(260, -1)
         self.search_entry.connect("search-changed", self._on_search_changed)
         top_bar.pack_end(self.search_entry, False, False, 0)
 
         root.pack_start(top_bar, False, False, 0)
 
-        # Área principal dividida: Sidebar + Lista de ferramentas
         body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
 
-        # Sidebar
         sidebar_scroll = Gtk.ScrolledWindow()
         sidebar_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        sidebar_scroll.set_size_request(245, -1)
+        sidebar_scroll.set_size_request(248, -1)
         sidebar_scroll.get_style_context().add_class("sidebar-box")
 
         self.sidebar_list = Gtk.ListBox()
@@ -720,10 +820,8 @@ class InstallerWindow(Gtk.Window):
         sidebar_scroll.add(self.sidebar_list)
         body.pack_start(sidebar_scroll, False, False, 0)
 
-        # Painel direito
         right_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
-        # Cabeçalho da categoria
         cat_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         cat_header.get_style_context().add_class("cat-header")
 
@@ -752,7 +850,6 @@ class InstallerWindow(Gtk.Window):
 
         right_box.pack_start(cat_header, False, False, 0)
 
-        # Lista rolável de ferramentas
         tools_scroll = Gtk.ScrolledWindow()
         tools_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
@@ -766,8 +863,7 @@ class InstallerWindow(Gtk.Window):
         body.pack_start(right_box, True, True, 0)
         root.pack_start(body, True, True, 0)
 
-        # Rodapé de ações
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         footer.get_style_context().add_class("footer-bar")
 
         summary_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -778,9 +874,14 @@ class InstallerWindow(Gtk.Window):
         summary_box.pack_start(self.lbl_toast, False, False, 0)
         footer.pack_start(summary_box, True, True, 0)
 
-        btn_save = Gtk.Button(label="💾 Salvar config.conf")
+        btn_save = Gtk.Button(label="💾 Salvar config")
         btn_save.connect("clicked", self._on_save_config_clicked)
         footer.pack_end(btn_save, False, False, 0)
+
+        btn_dry_run = Gtk.Button(label="🧪 Simular")
+        btn_dry_run.set_tooltip_text("Mostra o plano de execução (--dry-run) sem modificar o sistema")
+        btn_dry_run.connect("clicked", self._on_dry_run_clicked)
+        footer.pack_end(btn_dry_run, False, False, 0)
 
         self.btn_install = Gtk.Button(label="🚀 Instalar Selecionados")
         self.btn_install.get_style_context().add_class("suggested-action")
@@ -789,8 +890,6 @@ class InstallerWindow(Gtk.Window):
         footer.pack_end(self.btn_install, False, False, 0)
 
         root.pack_start(footer, False, False, 0)
-
-        # Selecionar primeira categoria
         self.sidebar_list.select_row(self.cat_rows["all"])
         return root
 
@@ -828,6 +927,11 @@ class InstallerWindow(Gtk.Window):
         self.btn_cancel_run.get_style_context().add_class("destructive-action")
         self.btn_cancel_run.connect("clicked", self._on_cancel_run)
         btn_bar.pack_start(self.btn_cancel_run, False, False, 0)
+
+        self.btn_doctor_fix = Gtk.Button(label="🔧 Auto-Reparar (--fix)")
+        self.btn_doctor_fix.set_no_show_all(True)
+        self.btn_doctor_fix.connect("clicked", self._on_doctor_fix_clicked)
+        btn_bar.pack_start(self.btn_doctor_fix, False, False, 0)
 
         btn_copy_log = Gtk.Button(label="📋 Copiar Log")
         btn_copy_log.connect("clicked", self._on_copy_log)
@@ -1096,6 +1200,107 @@ class InstallerWindow(Gtk.Window):
         except Exception as exc:
             self._show_error("Erro ao salvar configuração", str(exc))
 
+    # ---- Exportar / Importar Perfil ----
+    def _on_export_profile(self, _btn: Gtk.Button) -> None:
+        dlg = Gtk.FileChooserDialog(
+            title="Exportar Perfil (.conf)",
+            parent=self,
+            action=Gtk.FileChooserAction.SAVE,
+        )
+        dlg.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_SAVE, Gtk.ResponseType.OK,
+        )
+        dlg.set_do_overwrite_confirmation(True)
+        dlg.set_current_name("meu-perfil-linux.conf")
+        if dlg.run() == Gtk.ResponseType.OK:
+            dest = Path(dlg.get_filename())
+            try:
+                if CONFIG_PATH.exists():
+                    dest.write_text(CONFIG_PATH.read_text(errors="ignore"))
+                write_config_values(dest, self.selected_map)
+                self._show_toast(f"📤 Perfil exportado para {dest.name}")
+            except Exception as exc:
+                self._show_error("Erro ao exportar perfil", str(exc))
+        dlg.destroy()
+
+    def _on_import_profile(self, _btn: Gtk.Button) -> None:
+        dlg = Gtk.FileChooserDialog(
+            title="Importar Perfil (.conf)",
+            parent=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        dlg.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OPEN, Gtk.ResponseType.OK,
+        )
+        flt = Gtk.FileFilter()
+        flt.set_name("Arquivos de configuração (*.conf)")
+        flt.add_pattern("*.conf")
+        dlg.add_filter(flt)
+        if dlg.run() == Gtk.ResponseType.OK:
+            src = Path(dlg.get_filename())
+            try:
+                loaded = read_config_values(src)
+                for tool in TOOLS:
+                    if tool.key in loaded and self._is_tool_available_on_distro(tool):
+                        self.selected_map[tool.key] = loaded[tool.key]
+                self._refresh_all_views()
+                self._show_toast(f"📥 Perfil importado de {src.name}")
+            except Exception as exc:
+                self._show_error("Erro ao importar perfil", str(exc))
+        dlg.destroy()
+
+    # ---- Doctor & Backup ----
+    def _on_doctor_clicked(self, _btn: Gtk.Button) -> None:
+        self.btn_doctor_fix.show()
+        self._run_script(
+            title="🩺 Diagnóstico do Ambiente (--doctor)",
+            cmd=["bash", str(DOCTOR_PATH)],
+            stdin_text=None,
+            need_sudo=False,
+        )
+
+    def _on_doctor_fix_clicked(self, _btn: Gtk.Button) -> None:
+        self.btn_doctor_fix.hide()
+        self._run_script(
+            title="🔧 Auto-Reparo do Ambiente (--doctor --fix)",
+            cmd=["bash", str(DOCTOR_PATH), "--fix"],
+            stdin_text=None,
+            need_sudo=False,
+        )
+
+    def _on_backup_clicked(self, _btn: Gtk.Button) -> None:
+        try:
+            stats = subprocess.check_output(["bash", str(BACKUP_PATH), "stats"], text=True, stderr=subprocess.STDOUT)
+            listing = subprocess.check_output(["bash", str(BACKUP_PATH), "list"], text=True, stderr=subprocess.STDOUT)
+        except Exception as exc:
+            self._show_error("Backup", str(exc))
+            return
+
+        dlg = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.NONE,
+            text="💾 Gerenciamento de Backups",
+        )
+        dlg.format_secondary_text(f"{stats.strip()}\n\n{listing.strip()}")
+        dlg.add_button("Fechar", Gtk.ResponseType.CLOSE)
+        btn_new = dlg.add_button("💾 Criar Novo Backup Agora", Gtk.ResponseType.OK)
+        btn_new.get_style_context().add_class("suggested-action")
+        resp = dlg.run()
+        dlg.destroy()
+
+        if resp == Gtk.ResponseType.OK:
+            self.btn_doctor_fix.hide()
+            self._run_script(
+                title="💾 Criando Backup de Configurações",
+                cmd=["bash", str(BACKUP_PATH), "create"],
+                stdin_text=None,
+                need_sudo=False,
+            )
+
     # ---- Estatísticas do Sistema ----
     def _on_show_stats(self, _btn: Gtk.Button) -> None:
         lines = [
@@ -1120,12 +1325,14 @@ class InstallerWindow(Gtk.Window):
         if self.detector.dpkg_pkgs:
             lines.append(f"Pacotes APT/dpkg: {len(self.detector.dpkg_pkgs)}")
         if self.detector.rpm_pkgs:
-            lines.append(f"Pacotes RPM/Zypper: {len(self.detector.rpm_pkgs)}")
+            lines.append(f"Pacotes RPM/Zypper/DNF: {len(self.detector.rpm_pkgs)}")
+        if self.detector.pacman_pkgs:
+            lines.append(f"Pacotes Pacman: {len(self.detector.pacman_pkgs)}")
         if self.detector.flatpaks:
             lines.append(f"Aplicativos Flatpak: {len(self.detector.flatpaks)}")
 
         installed_count = sum(1 for v in self.installed_map.values() if v is True)
-        lines.append(f"Ferramentas do catálogo já instaladas: {installed_count}/{len(TOOLS)}")
+        lines.append(f"Itens do catálogo já instalados/aplicados: {installed_count}/{len(TOOLS)}")
 
         dlg = Gtk.MessageDialog(
             transient_for=self,
@@ -1138,7 +1345,7 @@ class InstallerWindow(Gtk.Window):
         dlg.run()
         dlg.destroy()
 
-    # ---- Autenticação sudo (mantém execução como usuário comum) ----
+    # ---- Autenticação sudo ----
     def _ensure_sudo_authenticated(self) -> bool:
         if os.geteuid() == 0:
             return True
@@ -1211,7 +1418,21 @@ class InstallerWindow(Gtk.Window):
 
         threading.Thread(target=keepalive, daemon=True).start()
 
-    # ---- Execução de instalação / desinstalação ----
+    # ---- Simulação (--dry-run), Instalação e Desinstalação Seletiva ----
+    def _on_dry_run_clicked(self, _btn: Gtk.Button) -> None:
+        try:
+            write_config_values(CONFIG_PATH, self.selected_map)
+        except Exception as exc:
+            self._show_error("Erro ao salvar config.conf", str(exc))
+            return
+        self.btn_doctor_fix.hide()
+        self._run_script(
+            title="🧪 Simulação de Instalação (--dry-run)",
+            cmd=["bash", str(AUTO_INSTALL_PATH), "--dry-run"],
+            stdin_text=None,
+            need_sudo=False,
+        )
+
     def _on_install_clicked(self, _btn: Gtk.Button) -> None:
         selected_tools = [
             t for t in TOOLS
@@ -1247,38 +1468,83 @@ class InstallerWindow(Gtk.Window):
         if not self._ensure_sudo_authenticated():
             return
 
+        self.btn_doctor_fix.hide()
         self._run_script(
             title="🚀 Executando Instalação Selecionada",
             cmd=["bash", str(AUTO_INSTALL_PATH)],
             stdin_text=None,
+            need_sudo=True,
         )
 
-    def _on_uninstall_clicked(self, _btn: Gtk.Button) -> None:
-        dlg = Gtk.MessageDialog(
+    def _on_selective_uninstall_clicked(self, _btn: Gtk.Button) -> None:
+        installed_tools = [
+            t for t in TOOLS
+            if t.kind == "tool" and self.installed_map.get(t.key) is True
+        ]
+        if not installed_tools:
+            self._show_toast("Nenhuma ferramenta instalada do catálogo para remover.")
+            return
+
+        dlg = Gtk.Dialog(
+            title="🗑️ Desinstalação Seletiva",
             transient_for=self,
             flags=Gtk.DialogFlags.MODAL,
-            message_type=Gtk.MessageType.WARNING,
-            buttons=Gtk.ButtonsType.YES_NO,
-            text="Executar desinstalação dos programas?",
         )
-        dlg.format_secondary_text(
-            "Esta ação executará ./uninstall.sh e removerá os programas instalados pelos scripts. Deseja continuar?"
+        dlg.set_default_size(540, 480)
+        dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        rm_btn = dlg.add_button("🗑️ Remover Selecionados", Gtk.ResponseType.OK)
+        rm_btn.get_style_context().add_class("destructive-action")
+
+        content = dlg.get_content_area()
+        content.set_border_width(14)
+        content.set_spacing(10)
+
+        lbl = Gtk.Label(
+            label="Marque apenas as ferramentas que deseja desinstalar (somente itens detectados no sistema):",
+            xalign=0,
         )
+        lbl.set_line_wrap(True)
+        content.pack_start(lbl, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        listbox = Gtk.ListBox()
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+
+        checks: List[Tuple[str, Gtk.CheckButton]] = []
+        for t in installed_tools:
+            row = Gtk.ListBoxRow()
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            hbox.set_border_width(6)
+            cb = Gtk.CheckButton(label=f"{t.name} — {t.description}")
+            hbox.pack_start(cb, True, True, 0)
+            row.add(hbox)
+            listbox.add(row)
+            checks.append((t.key, cb))
+
+        scroll.add(listbox)
+        content.pack_start(scroll, True, True, 0)
+        dlg.show_all()
+
         resp = dlg.run()
+        to_remove = [k for k, cb in checks if cb.get_active()]
         dlg.destroy()
-        if resp != Gtk.ResponseType.YES:
+
+        if resp != Gtk.ResponseType.OK or not to_remove:
             return
 
         if not self._ensure_sudo_authenticated():
             return
 
+        self.btn_doctor_fix.hide()
         self._run_script(
-            title="🗑️ Executando Desinstalação",
-            cmd=["bash", str(UNINSTALL_PATH)],
-            stdin_text="s\n",
+            title=f"🗑️ Removendo {len(to_remove)} ferramenta(s)",
+            cmd=["bash", str(UNINSTALL_PATH), "--yes", "--only", ",".join(to_remove)],
+            stdin_text=None,
+            need_sudo=True,
         )
 
-    def _run_script(self, title: str, cmd: List[str], stdin_text: Optional[str]) -> None:
+    def _run_script(self, title: str, cmd: List[str], stdin_text: Optional[str], need_sudo: bool = True) -> None:
         self.lbl_run_title.set_text(title)
         self.lbl_run_step.set_text("Iniciando...")
         self.progress_bar.set_text("Executando...")
@@ -1291,7 +1557,8 @@ class InstallerWindow(Gtk.Window):
             GLib.source_remove(self.pulse_source_id)
         self.pulse_source_id = GLib.timeout_add(140, self._pulse_progress)
 
-        self._start_sudo_keepalive()
+        if need_sudo:
+            self._start_sudo_keepalive()
 
         def worker() -> None:
             exit_code = -1
@@ -1343,7 +1610,7 @@ class InstallerWindow(Gtk.Window):
         self.log_view.scroll_to_mark(mark, 0.0, False, 0.0, 1.0)
 
         stripped = line.strip()
-        if stripped.startswith(("Instalando ", "Configurando ", "Removendo ", "Aplicando ", "🔍", "🔒", "🤖", "🎮")):
+        if stripped.startswith(("Instalando ", "Configurando ", "Removendo ", "Aplicando ", "🔍", "🔒", "🤖", "🎮", "🩺", "💾")):
             self.lbl_run_step.set_text(stripped[:110])
         return False
 
@@ -1363,7 +1630,6 @@ class InstallerWindow(Gtk.Window):
             self.progress_bar.set_text(f"Finalizado (código {exit_code})")
             self.lbl_run_step.set_text(f"⚠️ Processo encerrado com código {exit_code}. Verifique o log acima.")
 
-        # Atualiza o status de instalação imediatamente em segundo plano
         self._on_refresh_clicked(self.btn_back)
         return False
 
@@ -1384,6 +1650,7 @@ class InstallerWindow(Gtk.Window):
         self.lbl_run_step.set_text("📋 Log copiado para a área de transferência.")
 
     def _on_back_to_selector(self, _btn: Gtk.Button) -> None:
+        self.btn_doctor_fix.hide()
         self.stack.set_visible_child_name("selector")
         self._on_refresh_clicked(_btn)
 
@@ -1394,7 +1661,7 @@ class InstallerWindow(Gtk.Window):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.WARNING,
                 buttons=Gtk.ButtonsType.YES_NO,
-                text="Uma instalação ainda está em andamento.",
+                text="Uma operação ainda está em andamento.",
             )
             dlg.format_secondary_text("Deseja cancelar o processo em execução e fechar a janela?")
             resp = dlg.run()

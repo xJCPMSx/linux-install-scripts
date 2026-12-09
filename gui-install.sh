@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Interface Gráfica Unificada para Linux Install Scripts
-# Versão: 1.1-stable
+# Versão: 1.2-stable
 # Usa interface nativa GTK 3 (gui/installer_gui.py) quando disponível,
 # com fallback interativo (checklist) para Zenity e KDialog.
 
@@ -241,28 +241,38 @@ run_fallback_loop() {
     while true; do
         local choice=""
         if [ "$gui_tool" = "kdialog" ]; then
-            choice=$(run_kdialog --title "Linux Install Scripts v1.1-stable" \
+            choice=$(run_kdialog --title "Linux Install Scripts v1.2-stable" \
                 --menu "Selecione uma opção:" \
                 "1" "🚀 Selecionar e Instalar Ferramentas" \
-                "2" "📊 Estatísticas do Sistema" \
-                "3" "🗑️ Desinstalar Programas" \
-                "4" "🚪 Sair") || exit 0
+                "2" "🩺 Diagnóstico do Ambiente (--doctor)" \
+                "3" "💾 Criar Backup de Configurações" \
+                "4" "📊 Estatísticas do Sistema" \
+                "5" "🗑️ Desinstalar Programas" \
+                "6" "🚪 Sair") || exit 0
         else
             choice=$(run_zenity --list \
-                --title="Linux Install Scripts v1.1-stable" \
+                --title="Linux Install Scripts v1.2-stable" \
                 --text="Selecione uma opção:" \
-                --width=560 --height=360 \
+                --width=560 --height=400 \
                 --column="Opção" --column="Descrição" \
                 "1" "🚀 Selecionar e Instalar Ferramentas (checklist)" \
-                "2" "📊 Estatísticas do Sistema" \
-                "3" "🗑️ Desinstalar Programas" \
-                "4" "🚪 Sair") || exit 0
+                "2" "🩺 Diagnóstico do Ambiente (--doctor)" \
+                "3" "💾 Criar Backup de Configurações" \
+                "4" "📊 Estatísticas do Sistema" \
+                "5" "🗑️ Desinstalar Programas" \
+                "6" "🚪 Sair") || exit 0
         fi
 
         case "$choice" in
             "1") select_and_install "$gui_tool" ;;
-            "2") show_statistics "$gui_tool" ;;
-            "3") uninstall_programs "$gui_tool" ;;
+            "2")
+                (cd "$SCRIPT_DIR" && ./scripts/doctor.sh)
+                ;;
+            "3")
+                (cd "$SCRIPT_DIR" && ./backup/backup.sh create)
+                ;;
+            "4") show_statistics "$gui_tool" ;;
+            "5") uninstall_programs "$gui_tool" ;;
             *) exit 0 ;;
         esac
     done
@@ -286,7 +296,7 @@ main() {
             ;;
     esac
 
-    echo -e "${BLUE}🖥️  Linux Install Scripts - Instalador Gráfico v1.1-stable${NC}"
+    echo -e "${BLUE}🖥️  Linux Install Scripts - Instalador Gráfico v1.2-stable${NC}"
     echo "============================================================"
 
     # Verificar se há sessão gráfica (X11 ou Wayland)

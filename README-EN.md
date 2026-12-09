@@ -2,11 +2,13 @@
 # Linux Installation Scripts
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.1--stable-green.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.2--stable-green.svg" alt="Version">
   <img src="https://img.shields.io/badge/Linux-Supported-brightgreen.svg" alt="Linux">
   <img src="https://img.shields.io/badge/Debian-11%20%7C%2012%20%7C%2013-A80030?logo=debian" alt="Debian">
   <img src="https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?logo=ubuntu" alt="Ubuntu">
   <img src="https://img.shields.io/badge/openSUSE-Supported-35B44A?logo=opensuse" alt="openSUSE">
+  <img src="https://img.shields.io/badge/Fedora-Supported-51A2DA?logo=fedora" alt="Fedora">
+  <img src="https://img.shields.io/badge/Arch-Supported-1793D1?logo=archlinux" alt="Arch">
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License">
 </p>
 
@@ -34,6 +36,10 @@ Collection of automated scripts for installing essential programs on different L
 - ✅ **Zorin OS 16+**
 - ✅ **Kali Linux Rolling**
 
+### **Fedora / Arch Linux**
+- ✅ **Fedora / RHEL / CentOS / Rocky / AlmaLinux** (`dnf`)
+- ✅ **Arch Linux / Manjaro / EndeavourOS / CachyOS** (`pacman`)
+
 ## 🎯 Available Scripts
 
 ### **🖥️ Automatic Installation (Recommended):**
@@ -43,15 +49,21 @@ git clone https://github.com/xJCPMSx/linux-install-scripts.git
 cd linux-install-scripts
 ./auto-install.sh
 
-# Useful auto-install.sh options
-./auto-install.sh --test-detect   # Test distro detection without installing
-./auto-install.sh --version       # Show version
-./auto-install.sh --help          # Show help
+# Advanced auto-install.sh options
+./auto-install.sh --profile dev-ai           # Profiles: full, dev-ai, gaming, sec-osint, minimal
+./auto-install.sh --profile gaming --dry-run # Simulate installation without modifying the system
+./auto-install.sh --doctor                   # Run environment health diagnostics
+./auto-install.sh --doctor --fix             # Diagnose and auto-repair symlinks/PATH
+./auto-install.sh --backup                   # Create a configuration backup snapshot
+./auto-install.sh --test-detect              # Test distro detection without installing
+./auto-install.sh --version                  # Show version
+./auto-install.sh --help                     # Show help
 ```
 
 ### **🖼️ Graphical Interface (GTK 3 with Zenity / KDialog fallback):**
 ```bash
-# Opens the modern UI with categories, search, presets and per-tool selection
+# Opens the modern UI with categories, search, presets, Doctor, Backup,
+# export/import .conf, dry-run simulation and selective uninstallation
 ./gui-install.sh
 
 # Useful options
@@ -64,12 +76,29 @@ cd linux-install-scripts
 
 | Distribution | Script | Documentation | Status |
 |--------------|--------|---------------|--------|
-| **Debian/Ubuntu** | `debian/install-programs-debian.sh` | [debian/README-EN.md](debian/README-EN.md) | ✅ Stable v1.1 |
-| **openSUSE** | `opensuse/install-programs-opensuse.sh` | [opensuse/README-EN.md](opensuse/README-EN.md) | ✅ Stable v1.1 |
+| **Debian/Ubuntu** | `debian/install-programs-debian.sh` | [debian/README-EN.md](debian/README-EN.md) | ✅ Stable v1.2 |
+| **openSUSE** | `opensuse/install-programs-opensuse.sh` | [opensuse/README-EN.md](opensuse/README-EN.md) | ✅ Stable v1.2 |
+| **Fedora / RHEL** | `fedora/install-programs-fedora.sh` | — | ✅ Stable v1.2 |
+| **Arch / Manjaro** | `arch/install-programs-arch.sh` | — | ✅ Stable v1.2 |
 
-### **🗑️ Uninstallation:**
+### **🗑️ Uninstallation (Full or Selective):**
 ```bash
+# Full interactive uninstallation
 ./uninstall.sh
+
+# Selective uninstallation by key
+./uninstall.sh --only INSTALL_SHERLOCK,INSTALL_OLLAMA,INSTALL_STEAM
+```
+
+### **💾 Backup and Diagnostics:**
+```bash
+# Create, list or inspect configuration backups
+./backup/backup.sh create
+./backup/backup.sh list
+./backup/backup.sh stats
+
+# Check environment health and repair symlinks/PATH
+./scripts/doctor.sh --fix
 ```
 
 ## 🗂️ Project Structure
@@ -79,7 +108,11 @@ cd linux-install-scripts
 ├── .github/
 │   └── workflows/
 │       └── ci.yml            # CI pipeline (ShellCheck and detection test)
-├── auto-install.sh           # Automatic distribution detection
+├── arch/
+│   └── install-programs-arch.sh
+├── auto-install.sh           # Main CLI (detection, profiles, dry-run, doctor, backup)
+├── backup/
+│   └── backup.sh             # Config and package-list backup/restore
 ├── CHANGELOG.md              # Version history
 ├── config/
 │   └── config.conf           # Customizable settings
@@ -91,9 +124,13 @@ cd linux-install-scripts
 ├── docker/
 │   ├── docker-compose.yml    # Containerized environment (ports 3000, 5000, 8080)
 │   └── Dockerfile            # Ubuntu 22.04 base image
+├── fedora/
+│   └── install-programs-fedora.sh
 ├── gui/
 │   └── installer_gui.py      # Modern GTK 3 graphical interface
 ├── gui-install.sh            # GUI launcher (GTK 3 + Zenity / KDialog fallback)
+├── lib/
+│   └── common.sh             # Shared library (logging, profiles, dry-run, firewall, AI/CLI)
 ├── LICENSE
 ├── opensuse/
 │   ├── huion/                # Official Huion driver
@@ -102,24 +139,29 @@ cd linux-install-scripts
 │   └── README.md
 ├── README-EN.md
 ├── README.md
-└── uninstall.sh              # Uninstallation script
+├── scripts/
+│   └── doctor.sh             # Diagnostics and auto-repair (--doctor --fix)
+└── uninstall.sh              # Full or selective uninstallation (--only)
 ```
 
 ## 🎯 Key Features
 
 ### **🚀 Smart Installation:**
-- ✅ Automatic Linux distribution detection
-- ✅ Selective installation - only non-installed programs
-- ✅ Customizable configuration via `config/config.conf`
-- ✅ Robust fallback - multiple sources (repositories, Flatpak, Snap, AppImage)
-- ✅ Automatic cleanup of repository conflicts
-- ✅ Informative messages throughout the process
+- ✅ Automatic Linux distribution detection (Debian/Ubuntu, openSUSE, Fedora, Arch)
+- ✅ Ready-to-use profiles (`full`, `dev-ai`, `gaming`, `sec-osint`, `minimal`) and `--dry-run` mode
+- ✅ Persistent logging with rotation in `~/.linux-install-scripts/logs/` and real final report
+- ✅ Automatic pre-install backup (`backup/backup.sh`) and `--doctor --fix` health checker
+- ✅ GTK 3 GUI with search, live status detection, `.conf` export/import and selective uninstall
 
-### **🤖 AI Tools (v1.1-stable):**
+### **🤖 AI Tools (v1.2-stable):**
 - ✅ Cursor - AI Code Editor (`.deb` on Debian/Ubuntu; extracted AppImage on openSUSE)
-- ✅ Antigravity - Official Google AI CLI (APT repository on Debian/Ubuntu; official `agy` script on openSUSE)
-- ✅ Claude Code - Official Anthropic CLI via npm (`@anthropic-ai/claude-code`)
-- ✅ OpenCode - Development CLI via npm (openSUSE only)
+- ✅ Antigravity - Official Google AI CLI (APT on Debian/Ubuntu; official `agy` script elsewhere)
+- ✅ Claude Code (`@anthropic-ai/claude-code`), Gemini CLI (`@google/gemini-cli`) and OpenCode CLI
+- ✅ Ollama - Run local LLMs (optional)
+
+### **⌨️ Terminal & Dev Productivity:**
+- ✅ GitHub CLI (`gh`), `ripgrep`, `fd`, `fzf`, `bat`, `btop`, `jq`, `tmux`
+- ✅ `uv` (fast Python manager), `lazygit`, `lazydocker` and `zsh` + `starship` (optional)
 
 ### **🖥️ System Tools:**
 - ✅ Fastfetch/Neofetch - System information (automatic detection with fallback)
@@ -128,16 +170,17 @@ cd linux-install-scripts
 - ✅ Fun tools - `fortune`, `cowsay`, `cmatrix`, `nyancat` (optional)
 
 ### **🔒 Security & OSINT:**
-- ✅ Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng
-- ✅ SQLMap, Nikto, Hashcat, Gobuster, ffuf
-- ✅ SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, Holehe, Maigret, PhoneInfoga
+- ✅ Nmap, Wireshark, John the Ripper, Hydra, Aircrack-ng, Tor + Proxychains
+- ✅ SQLMap, Nikto, Hashcat, Gobuster, ffuf, Subfinder, Nuclei
+- ✅ SpiderFoot, Sherlock, theHarvester, Recon-ng, GHunt, Holehe, Maigret, PhoneInfoga, ExifTool
 
-### **🎮 Gaming Optimization:**
-- ✅ Steam, Lutris, Heroic, Osu!, WinBoat
+### **🎮 Gaming & Media Optimization:**
+- ✅ Steam, Lutris, Heroic, Osu!, WinBoat, ProtonUp-Qt, MangoHud, OBS Studio, Discord
 - ✅ GameMode, DXVK, Vulkan (backward compatible)
 - ✅ GPU, Memory and Intel graphics optimization (openSUSE)
 
 ### **🔧 Automatic Configuration:**
+- ✅ Automatic firewall (`ufw` on Debian/Arch; `firewalld` on openSUSE/Fedora)
 - ✅ Docker and Docker Compose with user in `docker` group
 - ✅ Official Huion Driver for tablets
 - ✅ WireGuard VPN
