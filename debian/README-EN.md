@@ -458,11 +458,14 @@ theHarvester -d example.com -b duckduckgo -l 100
 
 ### **🎯 Maigret - Advanced Username Search**
 
-Advanced version of Sherlock with more platforms.
+Advanced version of Sherlock with more platforms. By default, `maigret username` prints results only to the terminal (the `reports/` folder remains empty unless a format flag such as `--txt`, `--html`, `--csv`, `--pdf`, or `-J` is provided).
 
 ```bash
-# Basic search
+# Basic search (terminal only)
 maigret username
+
+# Save reports to reports/ (TXT, HTML, and CSV)
+maigret username --txt --html --csv
 
 # Verbose search
 maigret username -v

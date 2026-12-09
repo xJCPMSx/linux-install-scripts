@@ -271,7 +271,14 @@ theHarvester -d example.com -b all -f results.html
 ### **🎯 Maigret**
 
 ```bash
+# Terminal only (creates an empty reports/ folder if no report format is specified)
 maigret username
+
+# Save reports to reports/ (TXT, HTML, and CSV)
+maigret username --txt --html --csv
+
+# Save as JSON or run in verbose mode
+maigret username -J simple
 maigret username -v
 ```
 

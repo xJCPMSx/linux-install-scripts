@@ -6,6 +6,12 @@
 
 set -u
 
+DOCTOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$DOCTOR_DIR/../lib/common.sh" ]; then
+    # shellcheck source=/dev/null
+    source "$DOCTOR_DIR/../lib/common.sh"
+fi
+
 FIX_MODE=false
 for arg in "$@"; do
     case "$arg" in
@@ -70,13 +76,15 @@ check_osint_link() {
     if [ ! -e "$target" ]; then
         return 0
     fi
-    if [ -x "$link" ]; then
+    if [ -x "$link" ] && [ "$(readlink -f "$link")" = "$(readlink -f "$target")" ]; then
         ok "$name -> $link"
     else
         if [ "$FIX_MODE" = true ]; then
             mkdir -p "$HOME/.local/bin"
             ln -sf "$target" "$link"
             fixed "Symlink reparado: $link -> $target"
+        elif [ -e "$link" ]; then
+            warn "$name em $link aponta para $(readlink -f "$link") (esperado: $target; use --fix)"
         else
             warn "$name instalado em $target mas ausente em ~/.local/bin (use --fix)"
         fi
@@ -84,15 +92,17 @@ check_osint_link() {
 }
 
 if [ -x "$HOME/osint-tools/sherlock/venv/bin/sherlock" ]; then
-    if [ "$FIX_MODE" = true ]; then
-        cat > "$HOME/osint-tools/sherlock/sherlock-run.sh" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-exec "$SCRIPT_DIR/venv/bin/sherlock" "$@"
-EOF
-        chmod +x "$HOME/osint-tools/sherlock/sherlock-run.sh"
+    if ! grep -q -- '--txt' "$HOME/osint-tools/sherlock/sherlock-run.sh" 2>/dev/null; then
+        if [ "$FIX_MODE" = true ]; then
+            if declare -f configure_sherlock_wrapper_common > /dev/null 2>&1; then
+                configure_sherlock_wrapper_common
+                fixed "Wrapper sherlock-run.sh atualizado com suporte automático a --txt para --output"
+            fi
+        else
+            warn "sherlock-run.sh desatualizado (sem --txt automático para --output; use --fix)"
+        fi
     fi
-    check_osint_link "sherlock" "$HOME/osint-tools/sherlock/venv/bin/sherlock"
+    check_osint_link "sherlock" "$HOME/osint-tools/sherlock/sherlock-run.sh"
 fi
 
 if [ -x "$HOME/osint-tools/theHarvester/venv/bin/theHarvester" ]; then

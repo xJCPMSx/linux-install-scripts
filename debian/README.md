@@ -458,11 +458,14 @@ theHarvester -d exemplo.com -b duckduckgo -l 100
 
 ### **🎯 Maigret - Busca Avançada de Username**
 
-Versão avançada do Sherlock com mais plataformas.
+Versão avançada do Sherlock com mais plataformas. Por padrão, `maigret usuario` exibe os resultados apenas no terminal (a pasta `reports/` só recebe arquivos quando uma flag de formato como `--txt`, `--html`, `--csv`, `--pdf` ou `-J` é informada).
 
 ```bash
-# Busca básica
+# Busca básica (apenas terminal)
 maigret usuario
+
+# Salvar relatórios em reports/ (TXT, HTML e CSV)
+maigret usuario --txt --html --csv
 
 # Busca detalhada (verbose)
 maigret usuario -v

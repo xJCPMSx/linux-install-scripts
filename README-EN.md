@@ -231,8 +231,14 @@ sfcli -s http://127.0.0.1:5001
 ### **🎯 Maigret - Advanced Username Search**
 
 ```bash
-# Detailed search
+# Terminal-only search (creates an empty reports/ folder if no report format is specified)
 maigret username
+
+# Save reports to reports/ (TXT, HTML, and CSV)
+maigret username --txt --html --csv
+
+# Save as JSON
+maigret username -J simple
 
 # Verbose mode
 maigret username -v

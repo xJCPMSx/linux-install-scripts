@@ -231,8 +231,14 @@ sfcli -s http://127.0.0.1:5001
 ### **🎯 Maigret - Busca Avançada de Username**
 
 ```bash
-# Busca detalhada
+# Busca exibindo apenas no terminal (cria reports/ vazia se nenhum formato for informado)
 maigret usuario
+
+# Salvar relatórios em reports/ (TXT, HTML e CSV)
+maigret usuario --txt --html --csv
+
+# Salvar em JSON
+maigret usuario -J simple
 
 # Modo verbose
 maigret usuario -v
