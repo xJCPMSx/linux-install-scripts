@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # Interface Gráfica Unificada para Linux Install Scripts
-# Versão: 1.2-stable
+# Versão: 1.3-stable
 # Usa interface nativa GTK 3 (gui/installer_gui.py) quando disponível,
 # com fallback interativo (checklist) para Zenity e KDialog.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config/config.conf"
 GTK_APP="$SCRIPT_DIR/gui/installer_gui.py"
+DESKTOP_FILE="$HOME/.local/share/applications/linux-install-scripts.desktop"
 
 # Cores para output
 RED='\033[0;31m'
@@ -20,10 +21,46 @@ show_cli_help() {
     echo "Uso: $0 [opções]"
     echo ""
     echo "Opções:"
-    echo "  --gtk          Usar interface moderna GTK 3 (padrão quando disponível)"
-    echo "  --zenity       Usar fallback via Zenity (checklist interativo)"
-    echo "  --kdialog      Usar fallback via KDialog (checklist interativo)"
-    echo "  --help, -h     Mostrar esta ajuda"
+    echo "  --gtk                 Usar interface moderna GTK 3 (padrão quando disponível)"
+    echo "  --zenity              Usar fallback via Zenity (checklist interativo)"
+    echo "  --kdialog             Usar fallback via KDialog (checklist interativo)"
+    echo "  --install-desktop     Criar atalho no menu de aplicativos (~/.local/share/applications)"
+    echo "  --uninstall-desktop   Remover atalho do menu de aplicativos"
+    echo "  --help, -h            Mostrar esta ajuda"
+}
+
+install_desktop_entry() {
+    mkdir -p "$(dirname "$DESKTOP_FILE")"
+    cat > "$DESKTOP_FILE" << EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Linux Install Scripts
+Comment=Instalador, atualizador e diagnóstico automatizado para Linux
+Exec=$SCRIPT_DIR/gui-install.sh
+Path=$SCRIPT_DIR
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;Utility;
+Keywords=linux;install;setup;osint;gaming;dev;update;
+EOF
+    chmod +x "$DESKTOP_FILE"
+    if command -v update-desktop-database &> /dev/null; then
+        update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+    fi
+    echo -e "${GREEN}✅ Atalho criado em: $DESKTOP_FILE${NC}"
+}
+
+uninstall_desktop_entry() {
+    if [ -f "$DESKTOP_FILE" ]; then
+        rm -f "$DESKTOP_FILE"
+        if command -v update-desktop-database &> /dev/null; then
+            update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+        fi
+        echo -e "${GREEN}✅ Atalho removido: $DESKTOP_FILE${NC}"
+    else
+        echo -e "${YELLOW}ℹ️  Nenhum atalho encontrado em: $DESKTOP_FILE${NC}"
+    fi
 }
 
 has_gtk_gui() {
@@ -267,38 +304,48 @@ run_fallback_loop() {
     while true; do
         local choice=""
         if [ "$gui_tool" = "kdialog" ]; then
-            choice=$(run_kdialog --title "Linux Install Scripts v1.2-stable" \
+            choice=$(run_kdialog --title "Linux Install Scripts v1.3-stable" \
                 --menu "Selecione uma opção:" \
                 "1" "🚀 Selecionar e Instalar Ferramentas" \
-                "2" "🩺 Diagnóstico do Ambiente (--doctor)" \
-                "3" "💾 Criar Backup de Configurações" \
-                "4" "📊 Estatísticas do Sistema" \
-                "5" "🗑️ Desinstalar Programas" \
-                "6" "🚪 Sair") || exit 0
+                "2" "🔄 Atualizar Todo o Ambiente (--update)" \
+                "3" "🩺 Diagnóstico do Ambiente (--doctor)" \
+                "4" "💾 Criar Backup de Configurações" \
+                "5" "📌 Criar Atalho no Menu de Aplicativos" \
+                "6" "📊 Estatísticas do Sistema" \
+                "7" "🗑️ Desinstalar Programas" \
+                "8" "🚪 Sair") || exit 0
         else
             choice=$(run_zenity --list \
-                --title="Linux Install Scripts v1.2-stable" \
+                --title="Linux Install Scripts v1.3-stable" \
                 --text="Selecione uma opção:" \
-                --width=560 --height=400 \
+                --width=580 --height=440 \
                 --column="Opção" --column="Descrição" \
                 "1" "🚀 Selecionar e Instalar Ferramentas (checklist)" \
-                "2" "🩺 Diagnóstico do Ambiente (--doctor)" \
-                "3" "💾 Criar Backup de Configurações" \
-                "4" "📊 Estatísticas do Sistema" \
-                "5" "🗑️ Desinstalar Programas" \
-                "6" "🚪 Sair") || exit 0
+                "2" "🔄 Atualizar Todo o Ambiente (--update)" \
+                "3" "🩺 Diagnóstico do Ambiente (--doctor)" \
+                "4" "💾 Criar Backup de Configurações" \
+                "5" "📌 Criar Atalho no Menu de Aplicativos" \
+                "6" "📊 Estatísticas do Sistema" \
+                "7" "🗑️ Desinstalar Programas" \
+                "8" "🚪 Sair") || exit 0
         fi
 
         case "$choice" in
             "1") select_and_install "$gui_tool" ;;
             "2")
-                (cd "$SCRIPT_DIR" && ./scripts/doctor.sh)
+                (cd "$SCRIPT_DIR" && ./scripts/update.sh)
                 ;;
             "3")
+                (cd "$SCRIPT_DIR" && ./scripts/doctor.sh)
+                ;;
+            "4")
                 (cd "$SCRIPT_DIR" && ./backup/backup.sh create)
                 ;;
-            "4") show_statistics "$gui_tool" ;;
-            "5") uninstall_programs "$gui_tool" ;;
+            "5")
+                install_desktop_entry
+                ;;
+            "6") show_statistics "$gui_tool" ;;
+            "7") uninstall_programs "$gui_tool" ;;
             *) exit 0 ;;
         esac
     done
@@ -310,6 +357,14 @@ main() {
         "--gtk") forced_mode="gtk" ;;
         "--zenity") forced_mode="zenity" ;;
         "--kdialog") forced_mode="kdialog" ;;
+        "--install-desktop")
+            install_desktop_entry
+            exit 0
+            ;;
+        "--uninstall-desktop")
+            uninstall_desktop_entry
+            exit 0
+            ;;
         "--help"|"-h")
             show_cli_help
             exit 0
@@ -322,7 +377,7 @@ main() {
             ;;
     esac
 
-    echo -e "${BLUE}🖥️  Linux Install Scripts - Instalador Gráfico v1.2-stable${NC}"
+    echo -e "${BLUE}🖥️  Linux Install Scripts - Instalador Gráfico v1.3-stable${NC}"
     echo "============================================================"
 
     # Verificar se há sessão gráfica (X11 ou Wayland)

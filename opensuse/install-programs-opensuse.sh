@@ -3,15 +3,15 @@
 # Script de instalação automática para openSUSE
 # Instala programas essenciais, dependências e drivers
 # Inclui: limpeza de repositórios, teste de disponibilidade e instalação completa
-# Versão: 1.1-stable - Versão estável
+# Versão: 1.3-stable - Versão estável
 
 set -e
 
-echo "🚀 Script de Instalação Automática - openSUSE v1.2-stable"
+echo "🚀 Script de Instalação Automática - openSUSE v1.3-stable"
 echo "======================================================"
 echo "📅 Data: $(date)"
 echo "🐧 Sistema: $(uname -s) $(uname -r)"
-echo "🔧 Versão: 1.2-stable (Versão estável)"
+echo "🔧 Versão: 1.3-stable (Versão estável)"
 echo ""
 
 # ============================================

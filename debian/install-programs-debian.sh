@@ -2,18 +2,18 @@
 
 # Script de Instalação Automática para Debian/Ubuntu
 # Instala programas essenciais, dependências e configurações
-# Versão: 1.1-stable - Versão estável
+# Versão: 1.3-stable - Versão estável
 
 # ============================================
 # Frontend não-interativo para evitar erros de dialog/debconf
 # ============================================
 export DEBIAN_FRONTEND=noninteractive
 
-echo "🚀 Script de Instalação Automática - Debian/Ubuntu v1.2-stable"
+echo "🚀 Script de Instalação Automática - Debian/Ubuntu v1.3-stable"
 echo "============================================================"
 echo "📅 Data: $(date)"
-echo "🐧 Sistema: $(lsb_release -d | cut -f2)"
-echo "🔧 Versão: 1.2-stable (Versão estável)"
+echo "🐧 Sistema: $(lsb_release -d 2>/dev/null | cut -f2 || grep -m1 '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"' || uname -sr)"
+echo "🔧 Versão: 1.3-stable (Versão estável)"
 echo ""
 
 # Nao usar set -e: check_success() gerencia falhas gracefulmente

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Interface Gráfica Moderna (GTK 3) para Linux Install Scripts v1.2-stable.
+Interface Gráfica Moderna (GTK 3) para Linux Install Scripts v1.3-stable.
 Permite selecionar ferramentas por categoria ou perfil, detectar o que já está
-instalado, exportar/importar perfis, criar backups, executar diagnóstico (--doctor),
-simular (--dry-run), instalar e desinstalar seletivamente com log ao vivo.
+instalado, exportar/importar perfis, criar/restaurar backups (incluindo pacotes),
+atualizar todo o ambiente (--update), criar atalho no menu (.desktop), executar
+diagnóstico (--doctor), simular (--dry-run), instalar e desinstalar seletivamente.
 """
 
 import os
@@ -23,7 +24,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
-APP_VERSION = "1.2-stable"
+APP_VERSION = "1.3-stable"
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.conf"
@@ -31,6 +32,9 @@ AUTO_INSTALL_PATH = REPO_ROOT / "auto-install.sh"
 UNINSTALL_PATH = REPO_ROOT / "uninstall.sh"
 BACKUP_PATH = REPO_ROOT / "backup" / "backup.sh"
 DOCTOR_PATH = REPO_ROOT / "scripts" / "doctor.sh"
+UPDATE_PATH = REPO_ROOT / "scripts" / "update.sh"
+GUI_LAUNCHER_PATH = REPO_ROOT / "gui-install.sh"
+DESKTOP_ENTRY_PATH = Path.home() / ".local" / "share" / "applications" / "linux-install-scripts.desktop"
 
 ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
@@ -717,9 +721,14 @@ class InstallerWindow(Gtk.Window):
         header.pack_start(btn_doctor)
 
         btn_backup = Gtk.Button(label="💾 Backup")
-        btn_backup.set_tooltip_text("Criar ou consultar backups de configurações")
+        btn_backup.set_tooltip_text("Criar ou restaurar backups de configurações e pacotes")
         btn_backup.connect("clicked", self._on_backup_clicked)
         header.pack_start(btn_backup)
+
+        btn_update = Gtk.Button(label="🔄 Atualizar")
+        btn_update.set_tooltip_text("Atualizar sistema, Flatpak, CLIs de IA, pipx, uv, Go e OSINT")
+        btn_update.connect("clicked", self._on_update_clicked)
+        header.pack_start(btn_update)
 
         # Ações à direita
         btn_refresh = Gtk.Button(label="↻ Reverificar")
@@ -731,6 +740,15 @@ class InstallerWindow(Gtk.Window):
         btn_stats.set_tooltip_text("Ver informações e estatísticas do sistema")
         btn_stats.connect("clicked", self._on_show_stats)
         header.pack_end(btn_stats)
+
+        self.btn_desktop_shortcut = Gtk.Button(
+            label="📌 Remover Atalho" if DESKTOP_ENTRY_PATH.exists() else "📌 Atalho Menu"
+        )
+        self.btn_desktop_shortcut.set_tooltip_text(
+            "Criar ou remover atalho no menu de aplicativos (~/.local/share/applications)"
+        )
+        self.btn_desktop_shortcut.connect("clicked", self._on_toggle_desktop_shortcut)
+        header.pack_end(self.btn_desktop_shortcut)
 
         btn_export = Gtk.Button(label="📤 Exportar")
         btn_export.set_tooltip_text("Exportar seleção atual para um arquivo .conf")
@@ -1251,6 +1269,58 @@ class InstallerWindow(Gtk.Window):
                 self._show_error("Erro ao importar perfil", str(exc))
         dlg.destroy()
 
+    # ---- Atualizador & Atalho .desktop ----
+    def _on_update_clicked(self, _btn: Gtk.Button) -> None:
+        dlg = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="🔄 Atualizador Centralizado (--update)",
+        )
+        dlg.format_secondary_text(
+            "Atualiza pacotes da distribuição, Flatpak, Snap, CLIs de IA (npm), "
+            "pipx, uv, ferramentas Go e repositórios OSINT.\n\n"
+            "Deseja simular (--dry-run) ou executar a atualização real agora?"
+        )
+        dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        dlg.add_button("🔍 Simular (--dry-run)", Gtk.ResponseType.APPLY)
+        btn_go = dlg.add_button("🔄 Atualizar Tudo", Gtk.ResponseType.OK)
+        btn_go.get_style_context().add_class("suggested-action")
+        resp = dlg.run()
+        dlg.destroy()
+
+        if resp == Gtk.ResponseType.APPLY:
+            self.btn_doctor_fix.hide()
+            self._run_script(
+                title="🔍 Simulação de Atualização (--update --dry-run)",
+                cmd=["bash", str(UPDATE_PATH), "--dry-run"],
+                stdin_text=None,
+                need_sudo=False,
+            )
+        elif resp == Gtk.ResponseType.OK:
+            self.btn_doctor_fix.hide()
+            self._run_script(
+                title="🔄 Atualizando Todo o Ambiente (--update)",
+                cmd=["bash", str(UPDATE_PATH)],
+                stdin_text=None,
+                need_sudo=True,
+            )
+
+    def _on_toggle_desktop_shortcut(self, _btn: Gtk.Button) -> None:
+        removing = DESKTOP_ENTRY_PATH.exists()
+        flag = "--uninstall-desktop" if removing else "--install-desktop"
+        try:
+            subprocess.run(["bash", str(GUI_LAUNCHER_PATH), flag], check=True)
+            if removing:
+                self.btn_desktop_shortcut.set_label("📌 Atalho Menu")
+                self._show_toast("🗑️ Atalho removido do menu de aplicativos")
+            else:
+                self.btn_desktop_shortcut.set_label("📌 Remover Atalho")
+                self._show_toast("📌 Atalho adicionado ao menu de aplicativos")
+        except Exception as exc:
+            self._show_error("Atalho no Menu", str(exc))
+
     # ---- Doctor & Backup ----
     def _on_doctor_clicked(self, _btn: Gtk.Button) -> None:
         self.btn_doctor_fix.show()
@@ -1278,6 +1348,7 @@ class InstallerWindow(Gtk.Window):
             self._show_error("Backup", str(exc))
             return
 
+        has_backups = "(nenhum backup encontrado)" not in listing
         dlg = Gtk.MessageDialog(
             transient_for=self,
             flags=Gtk.DialogFlags.MODAL,
@@ -1287,6 +1358,9 @@ class InstallerWindow(Gtk.Window):
         )
         dlg.format_secondary_text(f"{stats.strip()}\n\n{listing.strip()}")
         dlg.add_button("Fechar", Gtk.ResponseType.CLOSE)
+        if has_backups:
+            dlg.add_button("♻️ Restaurar Configs (último)", 101)
+            dlg.add_button("📦 Restaurar + Pacotes (último)", 102)
         btn_new = dlg.add_button("💾 Criar Novo Backup Agora", Gtk.ResponseType.OK)
         btn_new.get_style_context().add_class("suggested-action")
         resp = dlg.run()
@@ -1299,6 +1373,22 @@ class InstallerWindow(Gtk.Window):
                 cmd=["bash", str(BACKUP_PATH), "create"],
                 stdin_text=None,
                 need_sudo=False,
+            )
+        elif resp == 101:
+            self.btn_doctor_fix.hide()
+            self._run_script(
+                title="♻️ Restaurando Último Backup (Configurações)",
+                cmd=["bash", str(BACKUP_PATH), "restore", "--latest"],
+                stdin_text=None,
+                need_sudo=False,
+            )
+        elif resp == 102:
+            self.btn_doctor_fix.hide()
+            self._run_script(
+                title="📦 Restaurando Último Backup (Configurações + Pacotes)",
+                cmd=["bash", str(BACKUP_PATH), "restore", "--latest", "--packages"],
+                stdin_text=None,
+                need_sudo=True,
             )
 
     # ---- Estatísticas do Sistema ----

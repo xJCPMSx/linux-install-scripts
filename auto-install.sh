@@ -2,12 +2,12 @@
 
 # Script de Detecção Automática e Instalação
 # Detecta a distribuição Linux e executa o script apropriado
-# Versão: 1.2-stable
+# Versão: 1.3-stable
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="1.2-stable"
+VERSION="1.3-stable"
 
 # Cores para output
 RED='\033[0;31m'
@@ -23,6 +23,7 @@ PROFILE=""
 RUN_DOCTOR=false
 DOCTOR_FIX=false
 RUN_BACKUP=false
+RUN_UPDATE=false
 
 show_help() {
     echo -e "${CYAN}========================================${NC}"
@@ -32,8 +33,9 @@ show_help() {
     echo -e "${YELLOW}Uso: $0 [opções]${NC}"
     echo ""
     echo -e "${BLUE}Opções:${NC}"
-    echo -e "${GREEN}  --dry-run, -n${NC}              Simular instalação sem modificar o sistema"
+    echo -e "${GREEN}  --dry-run, -n${NC}              Simular instalação/atualização sem modificar o sistema"
     echo -e "${GREEN}  --profile, -p <perfil>${NC}     Usar perfil (full, dev-ai, gaming, sec-osint, minimal)"
+    echo -e "${GREEN}  --update, -u${NC}               Atualizar sistema, Flatpak, CLIs de IA, pipx, uv, Go e OSINT"
     echo -e "${GREEN}  --doctor [--fix]${NC}           Verificar saúde do ambiente (e auto-reparar com --fix)"
     echo -e "${GREEN}  --backup${NC}                   Criar backup das configurações antes de instalar"
     echo -e "${GREEN}  --test-detect, -t${NC}          Testar detecção de distribuição"
@@ -43,6 +45,7 @@ show_help() {
     echo -e "${BLUE}Exemplos:${NC}"
     echo -e "${CYAN}  $0                             # Instalação completa/config.conf${NC}"
     echo -e "${CYAN}  $0 --profile dev-ai --dry-run  # Simular perfil Dev & IA${NC}"
+    echo -e "${CYAN}  $0 --update                    # Atualizar todo o ambiente${NC}"
     echo -e "${CYAN}  $0 --doctor --fix              # Diagnosticar e reparar symlinks/PATH${NC}"
     echo -e "${CYAN}  $0 --backup                    # Criar snapshot de backup${NC}"
     echo ""
@@ -200,6 +203,9 @@ while [ $# -gt 0 ]; do
         --backup)
             RUN_BACKUP=true
             ;;
+        --update|-u)
+            RUN_UPDATE=true
+            ;;
         *)
             echo -e "${RED}❌ Argumento inválido: $1${NC}"
             echo -e "${YELLOW}💡 Use --help para ver as opções disponíveis${NC}"
@@ -208,6 +214,15 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+if [ "$RUN_UPDATE" = true ]; then
+    chmod +x "$SCRIPT_DIR/scripts/update.sh" 2>/dev/null || true
+    if [ "$DRY_RUN" = true ]; then
+        exec "$SCRIPT_DIR/scripts/update.sh" --dry-run
+    else
+        exec "$SCRIPT_DIR/scripts/update.sh"
+    fi
+fi
 
 if [ "$RUN_DOCTOR" = true ]; then
     chmod +x "$SCRIPT_DIR/scripts/doctor.sh" 2>/dev/null || true

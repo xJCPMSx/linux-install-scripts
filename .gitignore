@@ -11,8 +11,9 @@ install.log
 
 # Arquivos de configuração local
 config.local
+config.local.conf
 .env
-config.conf
+!config/config.conf
 
 # Arquivos de backup
 *.bak

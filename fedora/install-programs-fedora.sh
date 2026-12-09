@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Script de Instalação Automática para Fedora / RHEL / CentOS
-# Versão: 1.2-stable
+# Versão: 1.3-stable
 
 SCRIPT_BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
 done
 
 echo -e "${BLUE}==========================================${NC}"
-echo "🚀 Script de Instalação Automática - Fedora v1.2-stable"
+echo "🚀 Script de Instalação Automática - Fedora v1.3-stable"
 echo -e "${BLUE}==========================================${NC}"
 
 load_common_config
