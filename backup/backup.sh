@@ -39,14 +39,19 @@ show_help() {
     echo "  --help, -h                           Mostra esta ajuda"
 }
 
+collect_backup_dirs() {
+    shopt -s nullglob
+    local d
+    for d in "$BACKUP_DIR"/backup-*; do
+        [ -d "$d" ] && printf '%s\n' "$d"
+    done
+    shopt -u nullglob
+}
+
 prune_backups() {
     mkdir -p "$BACKUP_DIR"
     local dirs=()
-    mapfile -t dirs < <(
-        find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "backup-*" -printf '%T@ %p\n' 2>/dev/null \
-            | sort -n \
-            | cut -d' ' -f2-
-    )
+    mapfile -t dirs < <(collect_backup_dirs | sort)
     local count="${#dirs[@]}"
     if [ "$count" -gt "$KEEP_BACKUPS" ]; then
         local to_remove=$((count - KEEP_BACKUPS))
@@ -132,7 +137,7 @@ list_backups() {
         local size
         size=$(du -sh "$dir" 2>/dev/null | cut -f1)
         echo "  • $(basename "$dir") ($size)"
-    done < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "backup-*" 2>/dev/null | sort -r)
+    done < <(collect_backup_dirs | sort -r)
 
     if [ "$found" -eq 0 ]; then
         echo "  (nenhum backup encontrado)"
@@ -226,8 +231,11 @@ restore_backup() {
             --packages|-p) with_packages=true ;;
             --dry-run|-n) dry_run=true ;;
             --latest)
-                name=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "backup-*" 2>/dev/null | sort -r | head -n 1)
-                name=$(basename "${name:-}")
+                local latest_dirs=()
+                mapfile -t latest_dirs < <(collect_backup_dirs | sort -r)
+                if [ "${#latest_dirs[@]}" -gt 0 ]; then
+                    name=$(basename "${latest_dirs[0]}")
+                fi
                 ;;
             *)
                 if [ -z "$name" ]; then
@@ -278,8 +286,9 @@ restore_backup() {
 
 show_stats() {
     mkdir -p "$BACKUP_DIR"
-    local count
-    count=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "backup-*" 2>/dev/null | wc -l)
+    local dirs=()
+    mapfile -t dirs < <(collect_backup_dirs)
+    local count="${#dirs[@]}"
     local total_size
     total_size=$(du -sh "$BACKUP_DIR" 2>/dev/null | cut -f1)
     echo "📊 Estatísticas de Backup"
