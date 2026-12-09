@@ -5,6 +5,20 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.3-stable] - 2026-12-09
+
+### Adicionado
+- **Atualizador centralizado (`scripts/update.sh` / `./auto-install.sh --update [--dry-run]`)**: atualiza gerenciador nativo da distro (APT/Zypper/DNF/Pacman), Flatpak, Snap, CLIs de IA via npm (`claude`, `gemini`, `opencode`), `pipx`, `uv`, ferramentas Go (atualizando symlinks em `~/.local/bin`) e repositórios OSINT em `~/osint-tools/`.
+- **Restauração completa de pacotes no backup (`./backup/backup.sh restore <nome|--latest> --packages [--dry-run]`)**: salva também listas manuais/explícitas (`apt-manual.txt`, `dnf-manual.txt`, `pacman-explicit.txt`) e reinstala pacotes nativos, Flatpak e `pipx`.
+- **Atalho no menu de aplicativos (`.desktop`)**: `./gui-install.sh --install-desktop` / `--uninstall-desktop` e botão de alternância direta na interface GTK 3.
+- **Interface Gráfica GTK 3 v1.3 (`gui/installer_gui.py`)**: botões dedicados para Atualizador (`--update` com opção de simulação), Atalho no Menu (`.desktop`) e restauração de configs/pacotes direto no diálogo de Backup.
+- **Documentação dedicada para Fedora e Arch**: adicionados `fedora/README.md`, `fedora/README-EN.md`, `arch/README.md` e `arch/README-EN.md` com paridade 1:1 PT-BR/EN, além de exemplos de exportação de relatórios do `maigret` (`--txt --html --csv`, `-J simple`).
+- **CI multi-distro em containers reais (`.github/workflows/ci.yml`)**: valida detecção, `--dry-run`, `--update --dry-run`, `doctor.sh` e `backup.sh stats` em `debian:trixie-slim`, `ubuntu:24.04`, `fedora:latest`, `opensuse/tumbleweed` e `archlinux:latest`.
+
+### Alterado
+- **Docker modernizado**: `docker/Dockerfile` atualizado para `ubuntu:24.04` LTS, OpenJDK 21, keyrings assinados (`signed-by`, removendo `apt-key` depreciado) e Firefox via repositório APT oficial da Mozilla; `docker/docker-compose.yml` atualizado para Compose v2 sem o campo obsoleto `version:`.
+- **`.gitignore` refinado**: substituída a regra genérica `config.conf` por `config.local.conf` + `!config/config.conf`.
+
 ## [1.2-stable] - 2026-12-09
 
 ### Adicionado

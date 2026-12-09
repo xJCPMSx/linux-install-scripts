@@ -2,7 +2,7 @@
 # Linux Installation Scripts
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2--stable-green.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.3--stable-green.svg" alt="Version">
   <img src="https://img.shields.io/badge/Linux-Supported-brightgreen.svg" alt="Linux">
   <img src="https://img.shields.io/badge/Debian-11%20%7C%2012%20%7C%2013-A80030?logo=debian" alt="Debian">
   <img src="https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?logo=ubuntu" alt="Ubuntu">
@@ -52,6 +52,8 @@ cd linux-install-scripts
 # Advanced auto-install.sh options
 ./auto-install.sh --profile dev-ai           # Profiles: full, dev-ai, gaming, sec-osint, minimal
 ./auto-install.sh --profile gaming --dry-run # Simulate installation without modifying the system
+./auto-install.sh --update                   # Update OS, Flatpak, AI CLIs, pipx, uv, Go and OSINT
+./auto-install.sh --update --dry-run         # Simulate updates without modifying the system
 ./auto-install.sh --doctor                   # Run environment health diagnostics
 ./auto-install.sh --doctor --fix             # Diagnose and auto-repair symlinks/PATH
 ./auto-install.sh --backup                   # Create a configuration backup snapshot
@@ -62,24 +64,26 @@ cd linux-install-scripts
 
 ### **🖼️ Graphical Interface (GTK 3 with Zenity / KDialog fallback):**
 ```bash
-# Opens the modern UI with categories, search, presets, Doctor, Backup,
-# export/import .conf, dry-run simulation and selective uninstallation
+# Opens the modern UI with categories, search, presets, Doctor, Backup (+ restore),
+# Updater (--update), .desktop shortcut, export/import .conf, --dry-run and selective uninstall
 ./gui-install.sh
 
 # Useful options
-./gui-install.sh --gtk       # Force GTK 3 interface
-./gui-install.sh --zenity    # Force Zenity checklist
-./gui-install.sh --kdialog   # Force KDialog checklist
+./gui-install.sh --gtk                 # Force GTK 3 interface
+./gui-install.sh --zenity              # Force Zenity checklist
+./gui-install.sh --kdialog             # Force KDialog checklist
+./gui-install.sh --install-desktop     # Create app-menu shortcut (~/.local/share/applications)
+./gui-install.sh --uninstall-desktop   # Remove app-menu shortcut
 ```
 
 ### **📋 Manual Installation by Distribution:**
 
 | Distribution | Script | Documentation | Status |
 |--------------|--------|---------------|--------|
-| **Debian/Ubuntu** | `debian/install-programs-debian.sh` | [debian/README-EN.md](debian/README-EN.md) | ✅ Stable v1.2 |
-| **openSUSE** | `opensuse/install-programs-opensuse.sh` | [opensuse/README-EN.md](opensuse/README-EN.md) | ✅ Stable v1.2 |
-| **Fedora / RHEL** | `fedora/install-programs-fedora.sh` | — | ✅ Stable v1.2 |
-| **Arch / Manjaro** | `arch/install-programs-arch.sh` | — | ✅ Stable v1.2 |
+| **Debian/Ubuntu** | `debian/install-programs-debian.sh` | [debian/README-EN.md](debian/README-EN.md) | ✅ Stable v1.3 |
+| **openSUSE** | `opensuse/install-programs-opensuse.sh` | [opensuse/README-EN.md](opensuse/README-EN.md) | ✅ Stable v1.3 |
+| **Fedora / RHEL** | `fedora/install-programs-fedora.sh` | [fedora/README-EN.md](fedora/README-EN.md) | ✅ Stable v1.3 |
+| **Arch / Manjaro** | `arch/install-programs-arch.sh` | [arch/README-EN.md](arch/README-EN.md) | ✅ Stable v1.3 |
 
 ### **🗑️ Uninstallation (Full or Selective):**
 ```bash
@@ -90,12 +94,18 @@ cd linux-install-scripts
 ./uninstall.sh --only INSTALL_SHERLOCK,INSTALL_OLLAMA,INSTALL_STEAM
 ```
 
-### **💾 Backup and Diagnostics:**
+### **💾 Backup, Restore and Diagnostics:**
 ```bash
-# Create, list or inspect configuration backups
+# Create, list, inspect or restore backups (configs and packages)
 ./backup/backup.sh create
 ./backup/backup.sh list
 ./backup/backup.sh stats
+./backup/backup.sh restore --latest                  # Restore user configuration files
+./backup/backup.sh restore --latest --packages       # Restore configs + packages (native/Flatpak/pipx)
+./backup/backup.sh restore --latest --packages --dry-run
+
+# Update everything in one command
+./scripts/update.sh
 
 # Check environment health and repair symlinks/PATH
 ./scripts/doctor.sh --fix
@@ -107,12 +117,14 @@ cd linux-install-scripts
 .
 ├── .github/
 │   └── workflows/
-│       └── ci.yml            # CI pipeline (ShellCheck and detection test)
+│       └── ci.yml            # CI pipeline (ShellCheck, multi-distro Docker tests and build)
 ├── arch/
-│   └── install-programs-arch.sh
-├── auto-install.sh           # Main CLI (detection, profiles, dry-run, doctor, backup)
+│   ├── install-programs-arch.sh
+│   ├── README-EN.md
+│   └── README.md
+├── auto-install.sh           # Main CLI (detection, profiles, dry-run, update, doctor, backup)
 ├── backup/
-│   └── backup.sh             # Config and package-list backup/restore
+│   └── backup.sh             # Config and package-list backup/restore (--packages)
 ├── CHANGELOG.md              # Version history
 ├── config/
 │   └── config.conf           # Customizable settings
@@ -123,12 +135,14 @@ cd linux-install-scripts
 │   └── README.md
 ├── docker/
 │   ├── docker-compose.yml    # Containerized environment (ports 3000, 5000, 8080)
-│   └── Dockerfile            # Ubuntu 22.04 base image
+│   └── Dockerfile            # Ubuntu 24.04 LTS base image
 ├── fedora/
-│   └── install-programs-fedora.sh
+│   ├── install-programs-fedora.sh
+│   ├── README-EN.md
+│   └── README.md
 ├── gui/
 │   └── installer_gui.py      # Modern GTK 3 graphical interface
-├── gui-install.sh            # GUI launcher (GTK 3 + Zenity / KDialog fallback)
+├── gui-install.sh            # GUI launcher (GTK 3, Zenity/KDialog and .desktop shortcut)
 ├── lib/
 │   └── common.sh             # Shared library (logging, profiles, dry-run, firewall, AI/CLI)
 ├── LICENSE
@@ -140,7 +154,8 @@ cd linux-install-scripts
 ├── README-EN.md
 ├── README.md
 ├── scripts/
-│   └── doctor.sh             # Diagnostics and auto-repair (--doctor --fix)
+│   ├── doctor.sh             # Diagnostics and auto-repair (--doctor --fix)
+│   └── update.sh             # Centralized updater (--update)
 └── uninstall.sh              # Full or selective uninstallation (--only)
 ```
 
